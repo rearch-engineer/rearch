@@ -13,6 +13,107 @@ ReArch provides a familiar chat interface where users pick an agent and start a 
 - Background job processing with BullMQ and Redis
 - Flexible authentication: local email/password, OpenID Connect, or Keycloak
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Describe a task and watch the agent work</strong><br />
+      <a href="docs/screenshots/conversation-light.png"><img src="docs/screenshots/conversation-light.png" alt="Describe a task and watch the agent work" /></a><br />
+      <sub><a href="docs/screenshots/conversation-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>The agent's summary of what it changed</strong><br />
+      <a href="docs/screenshots/conversation-result-light.png"><img src="docs/screenshots/conversation-result-light.png" alt="The agent's summary of what it changed" /></a><br />
+      <sub><a href="docs/screenshots/conversation-result-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Chat, live app preview and the repository files</strong><br />
+      <a href="docs/screenshots/conversation-preview-light.png"><img src="docs/screenshots/conversation-preview-light.png" alt="Chat, live app preview and the repository files" /></a><br />
+      <sub><a href="docs/screenshots/conversation-preview-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Review the diff, file by file</strong><br />
+      <a href="docs/screenshots/review-diff-light.png"><img src="docs/screenshots/review-diff-light.png" alt="Review the diff, file by file" /></a><br />
+      <sub><a href="docs/screenshots/review-diff-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Commit, pick a reviewer and send for review</strong><br />
+      <a href="docs/screenshots/conclude-change-light.png"><img src="docs/screenshots/conclude-change-light.png" alt="Commit, pick a reviewer and send for review" /></a><br />
+      <sub><a href="docs/screenshots/conclude-change-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>The pull request is opened for you</strong><br />
+      <a href="docs/screenshots/pull-request-created-light.png"><img src="docs/screenshots/pull-request-created-light.png" alt="The pull request is opened for you" /></a><br />
+      <sub><a href="docs/screenshots/pull-request-created-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Pick an agent to start a conversation</strong><br />
+      <a href="docs/screenshots/agent-picker-light.png"><img src="docs/screenshots/agent-picker-light.png" alt="Pick an agent to start a conversation" /></a><br />
+      <sub><a href="docs/screenshots/agent-picker-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Agents</strong><br />
+      <a href="docs/screenshots/agents-light.png"><img src="docs/screenshots/agents-light.png" alt="Agents" /></a><br />
+      <sub><a href="docs/screenshots/agents-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Configure an agent</strong><br />
+      <a href="docs/screenshots/agent-editor-light.png"><img src="docs/screenshots/agent-editor-light.png" alt="Configure an agent" /></a><br />
+      <sub><a href="docs/screenshots/agent-editor-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Repositories from GitHub and Bitbucket</strong><br />
+      <a href="docs/screenshots/repositories-light.png"><img src="docs/screenshots/repositories-light.png" alt="Repositories from GitHub and Bitbucket" /></a><br />
+      <sub><a href="docs/screenshots/repositories-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>LLM providers and models</strong><br />
+      <a href="docs/screenshots/llm-providers-light.png"><img src="docs/screenshots/llm-providers-light.png" alt="LLM providers and models" /></a><br />
+      <sub><a href="docs/screenshots/llm-providers-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Add MCP servers from the gallery</strong><br />
+      <a href="docs/screenshots/mcp-gallery-light.png"><img src="docs/screenshots/mcp-gallery-light.png" alt="Add MCP servers from the gallery" /></a><br />
+      <sub><a href="docs/screenshots/mcp-gallery-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Skills</strong><br />
+      <a href="docs/screenshots/skills-light.png"><img src="docs/screenshots/skills-light.png" alt="Skills" /></a><br />
+      <sub><a href="docs/screenshots/skills-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Usage and cost</strong><br />
+      <a href="docs/screenshots/usage-light.png"><img src="docs/screenshots/usage-light.png" alt="Usage and cost" /></a><br />
+      <sub><a href="docs/screenshots/usage-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Users and roles</strong><br />
+      <a href="docs/screenshots/users-light.png"><img src="docs/screenshots/users-light.png" alt="Users and roles" /></a><br />
+      <sub><a href="docs/screenshots/users-dark.png">Dark version</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Preferences: light, dark or auto</strong><br />
+      <a href="docs/screenshots/preferences-light.png"><img src="docs/screenshots/preferences-light.png" alt="Preferences: light, dark or auto" /></a><br />
+      <sub><a href="docs/screenshots/preferences-dark.png">Dark version</a></sub>
+    </td>
+  </tr>
+</table>
+
 ## Quick start (no setup)
 
 If you just want to try ReArch on your machine, you can launch the full stack with a single command — no cloning, no env files, no auth setup:
