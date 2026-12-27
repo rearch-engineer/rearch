@@ -2,20 +2,16 @@
  * Internal API routes for service-to-service communication.
  *
  * These routes are authenticated via a shared secret (X-Internal-Secret header)
- * rather than user JWT tokens. They are used by the MCP proxy to create
- * conversations on behalf of users.
  */
 
 import { Elysia } from "elysia";
 import Conversation from "../models/Conversation.js";
-import WorkspaceMember from "../models/WorkspaceMember.js";
 import {
   resolveAgentForNewConversation,
   startConversationForAgent,
 } from "../utils/conversationFactory.js";
 import { broadcast } from "../ws.js";
-import { ensurePersonalWorkspace } from "../utils/workspace.js";
-import { getUserAccessToken } from "../utils/mcp/userCredentials.js";
+import { getAccessToken } from "../utils/mcp/credentials.js";
 
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
@@ -51,28 +47,27 @@ const internalRoutes = new Elysia({ prefix: "/api/internal" })
   /**
    * POST /api/internal/conversations
    *
-   * Create a conversation on behalf of a user (called by the MCP proxy).
+   * Create a conversation (called by the MCP proxy).
    *
-   * Body: { userId, agentId, prompt?, workspaceId? }
+   * Body: { agentId, prompt?? }
    *       `resourceId` (a repository resource) and the pre-rename
    *       `subResourceId` are still accepted and mapped to the agent bound
    *       to that repository.
    * Returns: { _id, title }
    */
   .post("/conversations", async ({ body, set }) => {
-    let { userId, agentId, resourceId, subResourceId, prompt, workspaceId } =
+    let { agentId, resourceId, subResourceId, prompt } =
       body || {};
     resourceId = resourceId || subResourceId;
 
-    if (!userId || (!agentId && !resourceId)) {
+    if (!agentId && !resourceId) {
       set.status = 400;
-      return { error: "userId and agentId are required" };
+      return { error: "agentId is required" };
     }
 
     // Validate ObjectId format
     const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
     if (
-      !OBJECT_ID_RE.test(userId) ||
       (agentId && !OBJECT_ID_RE.test(agentId)) ||
       (resourceId && !OBJECT_ID_RE.test(resourceId))
     ) {
@@ -80,27 +75,7 @@ const internalRoutes = new Elysia({ prefix: "/api/internal" })
       return { error: "Invalid ID format" };
     }
 
-    if (workspaceId && !OBJECT_ID_RE.test(workspaceId)) {
-      set.status = 400;
-      return { error: "Invalid workspaceId format" };
-    }
-
     try {
-      // Resolve workspace
-      if (workspaceId) {
-        const membership = await WorkspaceMember.findOne({
-          workspace: workspaceId,
-          user: userId,
-        });
-        if (!membership) {
-          set.status = 403;
-          return { error: "User is not a member of the specified workspace" };
-        }
-      } else {
-        const personalWs = await ensurePersonalWorkspace(userId);
-        workspaceId = personalWs._id;
-      }
-
       // Resolve the agent (a repository resource id maps to the repository's agent)
       const { agent, error } = await resolveAgentForNewConversation({
         agent: agentId,
@@ -113,8 +88,6 @@ const internalRoutes = new Elysia({ prefix: "/api/internal" })
 
       const conversation = await startConversationForAgent({
         agent,
-        userId,
-        workspaceId,
         initialPrompt: prompt || null,
       });
 
@@ -139,9 +112,9 @@ const internalRoutes = new Elysia({ prefix: "/api/internal" })
   })
 
   /**
-   * GET /api/internal/mcp/user-token?userId=&server=&forceRefresh=
+   * GET /api/internal/mcp/token?server=&forceRefresh=
    *
-   * Hands the MCP proxy a valid access token for a user's per-user OAuth
+   * Hands the MCP proxy a valid access token for an OAuth
    * MCP server, refreshing it transparently. `forceRefresh=1` is used after
    * the upstream rejected the current token.
    *
@@ -150,15 +123,14 @@ const internalRoutes = new Elysia({ prefix: "/api/internal" })
    *          401 { error: "reauthorize_required", message }
    *          502 { error: "refresh_failed", message }
    */
-  .get("/mcp/user-token", async ({ query, set }) => {
-    const { userId, server, forceRefresh } = query || {};
-    const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
-    if (!userId || !server || !OBJECT_ID_RE.test(userId) || !/^[a-zA-Z0-9_-]+$/.test(server)) {
+  .get("/mcp/token", async ({ query, set }) => {
+    const { server, forceRefresh } = query || {};
+    if (!server || !/^[a-zA-Z0-9_-]+$/.test(server)) {
       set.status = 400;
-      return { error: "userId and server are required" };
+      return { error: "server is required" };
     }
     try {
-      const token = await getUserAccessToken(userId, server, {
+      const token = await getAccessToken(server, {
         forceRefresh: forceRefresh === "1" || forceRefresh === "true",
       });
       return token;
@@ -175,7 +147,7 @@ const internalRoutes = new Elysia({ prefix: "/api/internal" })
           set.status = 502;
           return { error: err.code, message: err.message };
         default:
-          console.error("[internal] user-token error:", err);
+          console.error("[internal] token error:", err);
           set.status = 500;
           return { error: "internal_error", message: err.message };
       }

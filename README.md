@@ -11,7 +11,6 @@ ReArch provides a familiar chat interface where users pick an agent and start a 
 - Per-conversation Docker containers running OpenCode sessions
 - Agents with optional Bitbucket / GitHub repositories as resources (more resource kinds to come)
 - Background job processing with BullMQ and Redis
-- Flexible authentication: local email/password, OpenID Connect, or Keycloak
 
 ## Screenshots
 
@@ -102,11 +101,6 @@ ReArch provides a familiar chat interface where users pick an agent and start a 
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <strong>Users and roles</strong><br />
-      <a href="docs/screenshots/users-light.png"><img src="docs/screenshots/users-light.png" alt="Users and roles" /></a><br />
-      <sub><a href="docs/screenshots/users-dark.png">Dark version</a></sub>
-    </td>
-    <td width="50%" align="center" valign="top">
       <strong>Preferences: light, dark or auto</strong><br />
       <a href="docs/screenshots/preferences-light.png"><img src="docs/screenshots/preferences-light.png" alt="Preferences: light, dark or auto" /></a><br />
       <sub><a href="docs/screenshots/preferences-dark.png">Dark version</a></sub>
@@ -122,7 +116,7 @@ If you just want to try ReArch on your machine, you can launch the full stack wi
 npx rearch-cli
 ```
 
-Then open [http://localhost:3000](http://localhost:3000). Authentication is forced to `AUTH_MODE=NONE`, so you land directly into the app as a guest user.
+Then open [http://localhost:3000](http://localhost:3000).
 
 Requirements: Docker must be installed and running.
 
@@ -148,7 +142,6 @@ See [`packages/cli/README.md`](./packages/cli/README.md) for full details.
 ```
 [Traefik] ──► app.rearch.yourdomain   → React frontend (nginx)
           ──► api.rearch.yourdomain   → Elysia.js backend
-          ──► auth.rearch.yourdomain  → Keycloak (identity provider)
           ──► conv-*.rearch.yourdomain → Per-conversation OpenCode containers
 ```
 
@@ -158,9 +151,8 @@ See [`packages/cli/README.md`](./packages/cli/README.md) for full details.
 |---|---|---|
 | Frontend | React 18, MUI Joy | UI |
 | Backend | Bun, Elysia.js | REST API + Socket.IO |
-| MongoDB | Mongo 7 | Conversations, messages, users |
+| MongoDB | Mongo 7 | Conversations, agents, settings |
 | Redis | Redis 7 | BullMQ job queue |
-| Keycloak | Keycloak 24 | Identity provider (production) |
 | Traefik | Traefik v3 | Reverse proxy + TLS |
 
 ## Prerequisites
@@ -198,7 +190,7 @@ This will:
 ./development.sh ps                  # Show status of all services
 ```
 
-The frontend is available at `http://localhost:4200` and the backend at `http://localhost:5000`.
+The frontend is available at `http://localhost:4200` and the backend at `http://localhost:5000`. The backend listens on loopback by default outside Docker. Set `BACKEND_HOST` to change the bind address and `FRONTEND_URL` to allow a custom browser origin.
 
 ## Backend Environment Variables
 
@@ -208,19 +200,16 @@ Copy `backend/.env.example` to `backend/.env` and configure:
 |---|---|---|
 | `MONGODB_URI` | Yes | MongoDB connection string |
 | `REDIS_URL` | Yes | Redis connection URL |
-| `JWT_SECRET` | Yes | Secret key for JWT signing |
-| `JWT_EXPIRY` | No | Token expiry (default: `24h`) |
-| `AUTH_MODE` | No | `LOCAL`, `OAUTH`, or `KEYCLOAK_FIREWALL` (default: `LOCAL`) |
-| `ADMIN_EMAIL` | Yes | Bootstrap admin email (first run only) |
-| `ADMIN_PASSWORD` | Yes (LOCAL) | Bootstrap admin password |
+| `JWT_SECRET` | Yes | Signs MCP OAuth state and provides the fallback encryption key |
 | `CONVERSATION_CONTAINER_IMAGE` | Yes | Docker image for OpenCode sessions |
 | `FRONTEND_URL` | No | Frontend URL for CORS |
 
-### Authentication Modes
 
-**LOCAL** — Email and password stored in MongoDB. Default for development.
-**OAUTH** — Generic OpenID Connect. Set `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `OAUTH_REDIRECT_URI`, and `OAUTH_ISSUER_URL`.
-**KEYCLOAK_FIREWALL** — Validates Keycloak JWTs. Set `KEYCLOAK_REALM_URL`, `KEYCLOAK_CLIENT_ID`, and `KEYCLOAK_CLIENT_SECRET`.
+## Access and upgrades
+
+ReArch opens directly to `/conversations/new`. Anyone who can reach the instance can read and modify all conversations, use connected tools, and change administration settings. Keep the UI, API, WebSocket and container endpoints on a trusted network or restrict access at the reverse proxy before deploying.
+
+Existing conversations appear together, including those from former workspaces. The application leaves old account and membership records untouched. Reconnect Copilot and MCP integrations under Settings to grant access across the instance. For manually registered OAuth apps, update the redirect URI to `<FRONTEND_URL>/settings/integrations/callback`. Keep `JWT_SECRET` and `ENCRYPTION_KEY` stable to preserve encrypted provider settings.
 
 ## Production Deployment (Docker Swarm)
 
@@ -248,7 +237,6 @@ Services are exposed at:
 
 - `https://app.rearch.yourdomain` — Frontend
 - `https://api.rearch.yourdomain` — Backend API
-- `https://auth.rearch.yourdomain` — Keycloak
 
 ## Domain model
 
@@ -295,8 +283,6 @@ rearch/
 │   └── nginx.conf         # nginx config for production
 ├── devtools/              # Dev environment CLI (start/stop/logs/status)
 ├── mcp-proxy/             # 
-├── keycloak/              # Keycloak realm export
-├── traefik/               # Traefik static and dynamic config
 ├── docker-compose.yml     # Production Docker Swarm stack
 ├── docker-compose-dev.yml # Local dev infrastructure (MongoDB + Redis)
 └── development.sh               # One-command local dev launcher

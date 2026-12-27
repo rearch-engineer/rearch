@@ -202,7 +202,7 @@ export default function McpServersSettings() {
                         >
                           {server.type === 'openapi' ? t("mcpServers.typeApiDefinition") : server.type}
                         </Chip>
-                        {server.auth?.mode === 'oauth-user' && (
+                        {server.auth?.mode === 'oauth' && (
                           <Chip size="sm" variant="outlined" color="primary">
                             {t("mcpAuth.oauthBadge")}
                           </Chip>

@@ -10,7 +10,7 @@ import PermissionDisplay from "../tools/PermissionDisplay";
 import MentionRenderer from "../MentionRenderer";
 import MarkdownRenderer from "../MarkdownRenderer";
 import { api } from "../../api/client";
-import useAuthSrc, { openAuthFile } from "../../hooks/useAuthSrc";
+import useFileSrc, { downloadAttachment } from "../../hooks/useFileSrc";
 import "./MessageList.css";
 
 const isImageType = (contentType) =>
@@ -24,12 +24,11 @@ const formatFileSize = (bytes) => {
 };
 
 /**
- * Image that loads via fetch + JWT Authorization header → blob URL.
- * Clicking opens the authenticated file in a new tab.
+ * Preview the attachment and download it on click.
  */
-const AuthImage = ({ fileUrl, filename }) => {
+const AttachmentImage = ({ fileUrl, filename }) => {
   const { t } = useTranslation("MessageList");
-  const blobSrc = useAuthSrc(fileUrl);
+  const blobSrc = useFileSrc(fileUrl);
 
   return (
     <Sheet
@@ -41,7 +40,7 @@ const AuthImage = ({ fileUrl, filename }) => {
         cursor: "pointer",
         "&:hover": { opacity: 0.9 },
       }}
-      onClick={() => openAuthFile(fileUrl, filename)}
+      onClick={() => downloadAttachment(fileUrl, filename)}
     >
       {blobSrc ? (
         <Box
@@ -96,7 +95,7 @@ const FileAttachments = ({ files }) => {
 
         if (isImageType(file.contentType)) {
           return (
-            <AuthImage key={idx} fileUrl={fileUrl} filename={file.filename} />
+            <AttachmentImage key={idx} fileUrl={fileUrl} filename={file.filename} />
           );
         }
 
@@ -116,7 +115,7 @@ const FileAttachments = ({ files }) => {
               maxWidth: 240,
               "&:hover": { backgroundColor: "neutral.softHoverBg" },
             }}
-            onClick={() => openAuthFile(fileUrl, file.filename)}
+            onClick={() => downloadAttachment(fileUrl, file.filename)}
           >
             <InsertDriveFileOutlined
               sx={{ fontSize: 20, color: "neutral.500", flexShrink: 0 }}

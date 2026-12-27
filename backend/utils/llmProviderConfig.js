@@ -6,7 +6,6 @@
  * into the OPENCODE_CONFIG_CONTENT environment variable.
  */
 import LlmProvider from "../models/LlmProvider.js";
-import User from "../models/User.js";
 import Setting from "../models/Setting.js";
 import { decrypt } from "./encryption.js";
 
@@ -114,31 +113,26 @@ export async function getDefaultModel() {
  * ```
  * Returns an empty object if:
  * - The GitHub Copilot integration is disabled by the admin
- * - The user has not connected their Copilot token
+ * - Copilot is not connected
  * - The token cannot be decrypted
  *
- * @param {string} userId - The ID of the user (conversation creator)
  * @returns {Promise<Object>} Auth config fragment for auth.json (may be empty)
  */
-export async function buildCopilotAuthConfig(userId) {
-  if (!userId) return {};
-
+export async function buildCopilotAuthConfig() {
   // Check if the admin has enabled the GitHub Copilot integration
   const integrationsSetting = await Setting.findOne({ key: "integrations" });
   if (!integrationsSetting?.value?.githubCopilotEnabled) return {};
 
-  // Load the user's Copilot token
-  const user = await User.findById(userId);
-  if (!user?.tools?.github_copilot?.token?.ciphertext) return {};
+  const credential = await Setting.findOne({ key: "github-copilot" });
+  if (!credential?.value?.token?.ciphertext) return {};
 
-  // Decrypt the token
-  const { ciphertext, iv, tag } = user.tools.github_copilot.token;
+  const { ciphertext, iv, tag } = credential.value.token;
   let plainToken;
   try {
     plainToken = decrypt(ciphertext, iv, tag);
   } catch (err) {
     console.error(
-      `Failed to decrypt GitHub Copilot token for user ${userId}:`,
+      "Failed to decrypt GitHub Copilot token:",
       err.message,
     );
     return {};

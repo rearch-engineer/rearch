@@ -69,16 +69,11 @@ const schema = new mongoose.Schema({
     required: function () { return this.type === 'openapi'; }
   },
   // ─── Authentication ────────────────────────────────────────────────────────
-  // `shared`     – the admin-provided headers/environment are used for every
-  //                call (legacy behaviour, one identity for all users).
-  // `oauth-user` – each ReArch user authorises the upstream MCP server with
-  //                their own account via OAuth 2.1 (PKCE + dynamic client
-  //                registration). Tokens live in McpUserCredential; the
-  //                proxy opens one upstream connection per user.
+  // OAuth credentials are stored separately from static headers.
   auth: {
     mode: {
       type: String,
-      enum: ['shared', 'oauth-user'],
+      enum: ['shared', 'oauth'],
       default: 'shared'
     },
     oauth: {
@@ -138,5 +133,10 @@ schema.methods.toAdminJSON = function () {
   }
   return obj;
 };
+
+// Older server configurations can be reused after reconnecting OAuth.
+schema.pre('init', function (doc) {
+  if (doc.auth?.mode === 'oauth-user') doc.auth.mode = 'oauth';
+});
 
 export default mongoose.model('McpServer', schema);

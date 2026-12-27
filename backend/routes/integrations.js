@@ -1,14 +1,14 @@
 /**
- * Self-service integrations: per-user OAuth connections to MCP servers that
- * the admin configured with `auth.mode === "oauth-user"`.
+ * Self-service integrations: shared OAuth connections to MCP servers that
+ * the admin configured with `auth.mode === "oauth"`.
  *
- * Flow (mirrors the OIDC login flow in routes/auth.js):
+ * Flow:
  *   1. POST /api/integrations/:server/authorize → { url, stateToken }
  *      The SPA stores stateToken in sessionStorage and redirects to `url`.
  *   2. The authorization server redirects back to the frontend route
- *      /account/integrations/callback?code=…&state=…
+ *      /settings/integrations/callback?code=…&state=…
  *   3. POST /api/integrations/:server/callback { code, state, stateToken }
- *      The backend verifies the state token (JWT bound to the user), exchanges
+ *      The backend verifies the state token (signed JWT), exchanges
  *      the code with PKCE and stores the tokens encrypted.
  */
 
@@ -19,15 +19,14 @@ import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import McpServer from "../models/McpServer.js";
-import McpUserCredential from "../models/McpUserCredential.js";
-import { authPlugin } from "../middleware/auth.js";
+import McpCredential from "../models/McpCredential.js";
 import {
   ensureOAuthClient,
   getIntegrationsRedirectUri,
-  storeUserTokens,
-  deleteUserCredential,
+  storeTokens,
+  deleteCredential,
   effectiveScopes,
-} from "../utils/mcp/userCredentials.js";
+} from "../utils/mcp/credentials.js";
 import {
   generatePkce,
   generateState,
@@ -61,10 +60,13 @@ const callbackBodySchema = z.object({
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// Include existing server definitions, but only look up instance credentials.
+const oauthFilter = { enabled: true, "auth.mode": { $in: ["oauth", "oauth-user"] } };
+
 async function findOAuthServer(name) {
   const parsed = serverNameSchema.safeParse(name);
   if (!parsed.success) return null;
-  return McpServer.findOne({ name, enabled: true, "auth.mode": "oauth-user" });
+  return McpServer.findOne({ name, ...oauthFilter });
 }
 
 function presentServer(server, cred) {
@@ -86,17 +88,15 @@ function presentServer(server, cred) {
 // ─── Router ───────────────────────────────────────────────────────────────────
 
 const router = new Elysia({ prefix: "/api/integrations" })
-  .use(authPlugin)
 
   /**
    * GET /api/integrations
-   * Lists every per-user OAuth MCP server with the caller's connection status.
+   * Lists every shared OAuth MCP server with its connection status.
    */
-  .get("/", async ({ user, status }) => {
+  .get("/", async ({ status }) => {
     try {
-      const servers = await McpServer.find({ enabled: true, "auth.mode": "oauth-user" }).sort({ name: 1 });
-      const creds = await McpUserCredential.find({
-        user: user.userId,
+      const servers = await McpServer.find(oauthFilter).sort({ name: 1 });
+      const creds = await McpCredential.find({
         server: { $in: servers.map((s) => s.name) },
       });
       const byServer = new Map(creds.map((c) => [c.server, c]));
@@ -111,7 +111,7 @@ const router = new Elysia({ prefix: "/api/integrations" })
    * POST /api/integrations/:server/authorize
    * Returns the authorization URL and a short-lived state token.
    */
-  .post("/:server/authorize", async ({ params, user, status }) => {
+  .post("/:server/authorize", async ({ params, status }) => {
     const server = await findOAuthServer(params.server);
     if (!server) return status(404, { error: "Integration not found." });
 
@@ -121,7 +121,7 @@ const router = new Elysia({ prefix: "/api/integrations" })
       const state = generateState();
 
       const stateToken = jwt.sign(
-        { purpose: "mcp-oauth", userId: user.userId, server: server.name, state, codeVerifier },
+        { purpose: "mcp-oauth", server: server.name, state, codeVerifier },
         JWT_SECRET(),
         { expiresIn: "10m" },
       );
@@ -147,7 +147,7 @@ const router = new Elysia({ prefix: "/api/integrations" })
    * POST /api/integrations/:server/callback
    * Body: { code, state, stateToken }
    */
-  .post("/:server/callback", async ({ params, body, user, status }) => {
+  .post("/:server/callback", async ({ params, body, status }) => {
     const server = await findOAuthServer(params.server);
     if (!server) return status(404, { error: "Integration not found." });
 
@@ -165,7 +165,6 @@ const router = new Elysia({ prefix: "/api/integrations" })
     }
     if (
       payload.purpose !== "mcp-oauth" ||
-      payload.userId !== user.userId ||
       payload.server !== server.name ||
       payload.state !== state
     ) {
@@ -187,7 +186,7 @@ const router = new Elysia({ prefix: "/api/integrations" })
         tokenEndpointAuthMethod: oauth.tokenEndpointAuthMethod || "none",
       });
 
-      const cred = await storeUserTokens(user.userId, server.name, tokens);
+      const cred = await storeTokens(server.name, tokens);
       return presentServer(server, cred);
     } catch (err) {
       console.error(`POST /integrations/${params.server}/callback error:`, err);
@@ -199,11 +198,11 @@ const router = new Elysia({ prefix: "/api/integrations" })
    * DELETE /api/integrations/:server
    * Disconnects the caller from the integration (revokes tokens best-effort).
    */
-  .delete("/:server", async ({ params, user, status }) => {
+  .delete("/:server", async ({ params, status }) => {
     const server = await findOAuthServer(params.server);
     if (!server) return status(404, { error: "Integration not found." });
     try {
-      await deleteUserCredential(user.userId, server.name);
+      await deleteCredential(server.name);
       return presentServer(server, null);
     } catch (err) {
       console.error(`DELETE /integrations/${params.server} error:`, err);

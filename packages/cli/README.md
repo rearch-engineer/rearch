@@ -6,7 +6,7 @@ Run [ReArch](https://github.com/rearch-engineer/rearch) with a single command â€
 npx rearch-cli
 ```
 
-That's it. ReArch will be available at [http://localhost:3000](http://localhost:3000), with authentication disabled (`AUTH_MODE=NONE`) so you land directly into the app as a guest user.
+Open [http://localhost:3000](http://localhost:3000) to start a conversation.
 
 ## Requirements
 
@@ -88,11 +88,9 @@ The CLI launches five containers on a dedicated `rearch-net` Docker network:
 | `rearch-mongodb`   | `mongo:7`                                               | Application database                 |
 | `rearch-redis`     | `redis:7-alpine`                                        | BullMQ job queue                     |
 
-## Authentication
+## Access
 
-This CLI forces `AUTH_MODE=NONE`. On first start, the backend bootstraps a single guest user (`guest@rearch.local`) and the frontend auto-logs in via `/api/auth/none-login` â€” there is no sign-up screen, no password prompt, nothing.
-
-If you need real auth (LOCAL email/password, OpenID Connect, or Keycloak), use the production `docker-compose.yml` from the [main repo](https://github.com/rearch-engineer/rearch) instead.
+The CLI publishes the app and backend on loopback. Anyone with access can read all conversations and change administration settings.
 
 ## Persistent state
 

@@ -2,34 +2,33 @@ import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
-import bcrypt from "bcrypt";
 import apiRoutes from "./routes/api.js";
 import connectionRoutes, { resourcesRouter } from "./routes/connections.js";
 import agentRoutes from "./routes/agents.js";
-import authRoutes from "./routes/auth.js";
-import workspaceRoutes from "./routes/workspaces.js";
-import Queue from "./queue";
+import copilotRoutes from "./routes/copilot.js";
+import "./queue";
 import { publicRouter as publicSettingsRoutes } from "./routes/settings.js";
 import { publicRouter as suggestedPromptsPublicRoutes } from "./routes/suggestedPrompts.js";
 import adminRoutes from "./routes/admin/index.js";
 import internalRoutes from "./routes/internal.js";
 import integrationRoutes from "./routes/integrations.js";
 import { wsPlugin } from "./ws.js";
-import { authPlugin } from "./middleware/auth.js";
-import User from "./models/User.js";
-import { ensurePersonalWorkspace } from "./utils/workspace.js";
-import {
-  privateRouter as fileRoutes,
-  publicRouter as publicFileRoutes,
-} from "./routes/files.js";
+import fileRoutes from "./routes/files.js";
 
 dotenv.config();
 
 const PORT = process.env.PORT || 5000;
 
-const corsOrigins = process.env.FRONTEND_URL
-  ? [process.env.FRONTEND_URL, "http://localhost:4200", "http://localhost:3000"]
-  : true; // true = allow all origins in Elysia CORS
+const corsOrigins = [
+  process.env.FRONTEND_URL,
+  "http://localhost:4200",
+  "http://localhost:3000",
+  "http://127.0.0.1:4200",
+  "http://127.0.0.1:3000",
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+].filter(Boolean);
 
 const requestTimings = new WeakMap();
 
@@ -65,12 +64,18 @@ const app = new Elysia()
     }
   })
 
+  // Reject unexpected browser origins for writes and WebSocket upgrades too.
+  .onRequest(({ request, set }) => {
+    const origin = request.headers.get("origin");
+    if (origin && origin !== new URL(request.url).origin && !corsOrigins.includes(origin)) {
+      set.status = 403;
+      return { error: "Origin not allowed" };
+    }
+  })
+
   // ─── CORS ─────────────────────────────────────────────────────────────
   .use(
-    cors({
-      origin: corsOrigins,
-      credentials: true,
-    }),
+    cors({ origin: corsOrigins }),
   )
 
   // ─── Mongoose document serialization ──────────────────────────────────
@@ -134,12 +139,11 @@ const app = new Elysia()
     return { error: message };
   })
 
-  // ─── WebSocket (own auth via query token) ──────────────────────────────
+  // ─── WebSocket ──────────────────────────────
   .use(wsPlugin)
 
-  // ─── Public Routes (no auth) ──────────────────────────────────────────
-  .use(authRoutes)
-  .use(publicFileRoutes)
+  // ─── Routes ──────────────────────────────────────────
+  .use(copilotRoutes)
   .use(publicSettingsRoutes)
 
   // ─── Internal Routes (service-to-service, own auth via X-Internal-Secret) ─
@@ -148,13 +152,11 @@ const app = new Elysia()
   // ─── Health check ─────────────────────────────────────────────────────
   .get("/health", () => ({ status: "ok", message: "Server is running" }))
 
-  // ─── Authenticated Routes ─────────────────────────────────────────────
   .use(apiRoutes)
   .use(fileRoutes)
   .use(connectionRoutes)
   .use(resourcesRouter)
   .use(agentRoutes)
-  .use(workspaceRoutes)
   .use(integrationRoutes)
   .use(suggestedPromptsPublicRoutes)
 
@@ -162,66 +164,17 @@ const app = new Elysia()
   .use(adminRoutes)
 
   // ─── Start ────────────────────────────────────────────────────────────
-  .listen(PORT);
+  .listen({ port: Number(PORT), hostname: process.env.BACKEND_HOST || "127.0.0.1" });
 
 console.log(`Server running on http://localhost:${PORT}`);
 
 // ─── MongoDB connection ───────────────────────────────────────────────────────
 mongoose
   .connect(process.env.MONGODB_URI || "mongodb://localhost:27017/rearch")
-  .then(async () => {
+  .then(() => {
     console.log("Connected to MongoDB");
-    await bootstrapAdminUser();
   })
   .catch((err) => console.error("MongoDB connection error:", err));
-
-// ─── Admin Bootstrap ──────────────────────────────────────────────────────────
-async function bootstrapAdminUser() {
-  try {
-    const userCount = await User.countDocuments();
-    if (userCount > 0) return; // Users already exist, skip bootstrap
-
-    const adminEmail = process.env.ADMIN_EMAIL;
-    if (!adminEmail) {
-      console.log(
-        "No users exist and ADMIN_EMAIL is not set. Set ADMIN_EMAIL (and ADMIN_PASSWORD for LOCAL mode) to bootstrap an admin user.",
-      );
-      return;
-    }
-
-    const authMode = (process.env.AUTH_MODE || "LOCAL").toUpperCase();
-    const adminData = {
-      account: {
-        email: adminEmail.toLowerCase(),
-        username: "admin",
-        status: "active",
-      },
-      profile: {
-        display_name: "Administrator",
-      },
-      auth: {
-        roles: ["admin", "user"],
-      },
-    };
-
-    if (authMode === "LOCAL") {
-      const adminPassword = process.env.ADMIN_PASSWORD;
-      if (!adminPassword) {
-        console.log(
-          "ADMIN_PASSWORD is required in LOCAL mode to bootstrap the admin user.",
-        );
-        return;
-      }
-      adminData.auth.password_hash = await bcrypt.hash(adminPassword, 12);
-    }
-
-    const adminUser = await User.create(adminData);
-    await ensurePersonalWorkspace(adminUser._id);
-    console.log(`Admin user bootstrapped: ${adminEmail}`);
-  } catch (err) {
-    console.error("Admin bootstrap error:", err);
-  }
-}
 
 // ─── Process Error Handlers ───────────────────────────────────────────────────
 process.on("unhandledRejection", (reason) => {

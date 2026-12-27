@@ -17,7 +17,6 @@ import {
   Chip,
   Link,
 } from "@mui/joy";
-import UserAvatar from "../UserAvatar";
 import AttachMoneyIcon from "@mui/icons-material/AttachMoney";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
@@ -129,9 +128,8 @@ export default function UsageSettings() {
   const [dateFrom, setDateFrom] = useState(daysAgoStr(7));
   const [dateTo, setDateTo] = useState(toDateString(new Date()));
   const [activeRange, setActiveRange] = useState(7); // tracks which quick button is "active", null if custom
-  const [filterUserId, setFilterUserId] = useState("");
   const [filterResource, setFilterResource] = useState("");
-  const [filters, setFilters] = useState({ users: [], resources: [] });
+  const [filters, setFilters] = useState({ resources: [] });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filtersLoading, setFiltersLoading] = useState(true);
@@ -178,7 +176,6 @@ export default function UsageSettings() {
     setLoading(true);
     try {
       const params = { from: fromISO, to: toISO };
-      if (filterUserId) params.userId = filterUserId;
       if (filterResource) params.resource = filterResource;
       const result = await api.getUsage(params);
       setData(result);
@@ -187,7 +184,7 @@ export default function UsageSettings() {
     } finally {
       setLoading(false);
     }
-  }, [fromISO, toISO, filterUserId, filterResource]);
+  }, [fromISO, toISO, filterResource]);
 
   useEffect(() => {
     fetchUsage();
@@ -258,31 +255,6 @@ export default function UsageSettings() {
             slotProps={{ input: { min: dateFrom } }}
             sx={{ width: 150 }}
           />
-
-          {/* User filter */}
-          <Select
-            size="sm"
-            placeholder={t("usage.allUsers")}
-            value={filterUserId}
-            onChange={(_, val) => setFilterUserId(val || "")}
-            sx={{ minWidth: 160 }}
-            slotProps={{ listbox: { sx: { maxHeight: 280 } } }}
-          >
-            <Option value="">{t("usage.allUsers")}</Option>
-            {filters.users.map((u) => (
-              <Option key={u._id} value={u._id}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <UserAvatar
-                    avatarFileId={u.avatarFileId}
-                    fallbackName={u.displayName}
-                    size="sm"
-                    sx={{ width: 20, height: 20, fontSize: "0.65rem" }}
-                  />
-                  {u.displayName}
-                </Box>
-              </Option>
-            ))}
-          </Select>
 
           {/* Repo filter */}
           <Select
@@ -479,64 +451,12 @@ export default function UsageSettings() {
             )}
           </Sheet>
 
-          {/* Bottom row: Cost per User + Cost per Resource */}
           <Box
             sx={{
               display: "grid",
-              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
               gap: 3,
             }}
           >
-            {/* Cost per User */}
-            <Box>
-              <Typography level="title-md" sx={{ mb: 2 }}>
-                {t("usage.costPerUser")}
-              </Typography>
-              <Sheet
-                variant="outlined"
-                sx={{ p: 2, borderRadius: "sm", height: 300 }}
-              >
-                {data.costPerUser.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={data.costPerUser}
-                      layout="vertical"
-                      margin={{ left: 20 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis
-                        type="number"
-                        tickFormatter={(v) => `$${v}`}
-                        fontSize={12}
-                      />
-                      <YAxis
-                        type="category"
-                        dataKey="name"
-                        width={120}
-                        fontSize={12}
-                        tick={{ fontSize: 11 }}
-                      />
-                      <Tooltip
-                        formatter={(value) => [`$${value.toFixed(4)}`, t("usage.tableCost")]}
-                      />
-                      <Bar
-                        dataKey="cost"
-                        name={t("usage.costUSD")}
-                        fill="#66bb6a"
-                        radius={[0, 4, 4, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%" }}>
-                    <Typography level="body-sm" sx={{ color: "text.tertiary" }}>
-                      {t("usage.noData")}
-                    </Typography>
-                  </Box>
-                )}
-              </Sheet>
-            </Box>
-
             {/* Cost per Resource/Repo */}
             <Box>
               <Typography level="title-md" sx={{ mb: 2 }}>
@@ -622,7 +542,6 @@ export default function UsageSettings() {
                   <thead>
                     <tr>
                       <th>{t("usage.tableTitle")}</th>
-                      <th>{t("usage.tableUser")}</th>
                       <th>{t("usage.tableRepository")}</th>
                       <th style={{ textAlign: "right" }}>{t("usage.tableCost")}</th>
                       <th style={{ textAlign: "right" }}>{t("usage.tablePRs")}</th>
@@ -632,7 +551,7 @@ export default function UsageSettings() {
                   <tbody>
                     {(!data.conversationsList || data.conversationsList.length === 0) ? (
                       <tr>
-                        <td colSpan={6} style={{ textAlign: "center", padding: "2rem" }}>
+                        <td colSpan={5} style={{ textAlign: "center", padding: "2rem" }}>
                           <Typography level="body-sm" sx={{ color: "text.tertiary" }}>
                             {t("usage.noConversationsForPeriod")}
                           </Typography>
@@ -645,19 +564,6 @@ export default function UsageSettings() {
                             <Typography level="body-xs" noWrap sx={{ maxWidth: 200 }} title={conv.title}>
                               {conv.title}
                             </Typography>
-                          </td>
-                          <td>
-                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                              <UserAvatar
-                                avatarFileId={conv.userAvatarFileId}
-                                fallbackName={conv.user}
-                                size="sm"
-                                sx={{ width: 20, height: 20, fontSize: "0.6rem", flexShrink: 0 }}
-                              />
-                              <Typography level="body-xs" noWrap>
-                                {conv.user}
-                              </Typography>
-                            </Box>
                           </td>
                           <td>
                             <Typography level="body-xs" noWrap sx={{ maxWidth: 160 }} title={conv.repository}>
@@ -717,14 +623,13 @@ export default function UsageSettings() {
                       <th>{t("usage.tableTitle")}</th>
                       <th>{t("usage.tableBranch")}</th>
                       <th>{t("usage.tableConversation")}</th>
-                      <th>{t("usage.tableCreatedBy")}</th>
                       <th>{t("usage.tableCreated")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(!data.pullRequestsList || data.pullRequestsList.length === 0) ? (
                       <tr>
-                        <td colSpan={5} style={{ textAlign: "center", padding: "2rem" }}>
+                        <td colSpan={4} style={{ textAlign: "center", padding: "2rem" }}>
                           <Typography level="body-sm" sx={{ color: "text.tertiary" }}>
                             {t("usage.noPullRequestsForPeriod")}
                           </Typography>
@@ -754,11 +659,6 @@ export default function UsageSettings() {
                           <td>
                             <Typography level="body-xs" noWrap sx={{ maxWidth: 160 }} title={pr.conversationTitle}>
                               {pr.conversationTitle}
-                            </Typography>
-                          </td>
-                          <td>
-                            <Typography level="body-xs" noWrap>
-                              {pr.createdBy}
                             </Typography>
                           </td>
                           <td>

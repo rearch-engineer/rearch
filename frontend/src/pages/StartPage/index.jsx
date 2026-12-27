@@ -1,10 +1,10 @@
+import { conversationPath } from "../../utils/conversationPath";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Box, Typography, CircularProgress, Button } from "@mui/joy";
 import { api } from "../../api/client";
 import { useConversations } from "../../contexts/ConversationsContext";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
 
 /**
  * StartPage: auto-creates a conversation with the agent named in the URL hash.
@@ -18,7 +18,6 @@ export default function StartPage() {
   const { t } = useTranslation("StartPage");
   const navigate = useNavigate();
   const { handleConversationCreated } = useConversations();
-  const { activeWorkspace, navigateToConversation } = useWorkspaces();
   const processedRef = useRef(false);
   const [error, setError] = useState(null);
 
@@ -35,9 +34,9 @@ export default function StartPage() {
 
     const createAndRedirect = async () => {
       try {
-        const newConv = await api.createConversationByName(activeWorkspace?._id, decodeURIComponent(agentName));
+        const newConv = await api.createConversationByName(decodeURIComponent(agentName));
         handleConversationCreated(newConv);
-        navigateToConversation(newConv._id, { replace: true });
+        navigate(conversationPath(newConv._id), { replace: true });
       } catch (err) {
         const status = err.response?.status;
         const message = err.response?.data?.error || err.message;
@@ -57,7 +56,7 @@ export default function StartPage() {
     sessionStorage.removeItem("start_redirect");
 
     createAndRedirect();
-  }, [navigate, handleConversationCreated, navigateToConversation]);
+  }, [navigate, handleConversationCreated]);
 
   if (error) {
     return (
@@ -83,7 +82,7 @@ export default function StartPage() {
         </Typography>
         <Button
           variant="outlined"
-          onClick={() => navigateToConversation("new", { replace: true })}
+          onClick={() => navigate(conversationPath("new"), { replace: true })}
         >
           {t("goToNewConversation")}
         </Button>

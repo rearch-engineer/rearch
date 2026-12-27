@@ -15,10 +15,5 @@
   "newConversation": "New conversation",
   "switchModel": "Switch model",
   "documentation": "Documentation",
-  "website": "Website",
-  "logout": "Logout",
-  "switchWorkspace": "Switch workspace",
-  "createWorkspace": "Create workspace",
-  "inviteMembers": "Invite members",
-  "workspaces": "Workspaces"
+  "website": "Website"
 }

@@ -1,11 +1,9 @@
 /**
  * Caller identity for MCP requests.
  *
- * The backend signs `{ userId, conversationId }` into the `X-MCP-Identity`
+ * The backend signs `{ conversationId }` into the `X-MCP-Identity`
  * header of every conversation container (see
- * backend/utils/mcp/identityToken.js — keep the two in sync). Verifying the
- * HMAC here guarantees that a container can only ever act as the user that
- * owns it, which is what makes per-user credentials safe.
+ * backend/utils/mcp/identityToken.js — keep the two in sync).
  *
  * Format: `<base64url(json)>.<base64url(hmac-sha256)>`
  */
@@ -30,7 +28,7 @@ function fromB64url(str) {
 /**
  * @param {string} token
  * @param {string} [secret]
- * @returns {{ userId: string, conversationId: string, iat: number } | null}
+ * @returns {{ conversationId: string, iat: number } | null}
  */
 export function verifyIdentityToken(token, secret = SIGNING_SECRET) {
   if (!token || typeof token !== 'string') return null;
@@ -45,7 +43,7 @@ export function verifyIdentityToken(token, secret = SIGNING_SECRET) {
 
   try {
     const payload = JSON.parse(fromB64url(encoded).toString('utf8'));
-    if (payload.v !== 1 || !payload.userId || !payload.conversationId) return null;
+    if (payload.v !== 1 || !payload.conversationId) return null;
     return payload;
   } catch {
     return null;
@@ -56,7 +54,7 @@ export function verifyIdentityToken(token, secret = SIGNING_SECRET) {
  * Resolve the verified identity of an incoming MCP request.
  *
  * @param {Request} request
- * @returns {{ userId: string, conversationId: string } | null}
+ * @returns {{ conversationId: string } | null}
  */
 export function getRequestIdentity(request) {
   const header = request?.headers?.get?.('x-mcp-identity');
@@ -66,5 +64,5 @@ export function getRequestIdentity(request) {
     console.warn('[identity] Rejected X-MCP-Identity header with invalid signature');
     return null;
   }
-  return { userId: payload.userId, conversationId: payload.conversationId };
+  return { conversationId: payload.conversationId };
 }

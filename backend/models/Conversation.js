@@ -6,20 +6,6 @@ const conversationSchema = new mongoose.Schema({
     type: String,
     default: 'New Conversation'
   },
-  createdBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  workspace: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Workspace',
-    default: null
-  },
-  participants: [{
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
-  }],
   // The agent this conversation runs with (owns container config + resources)
   agent: {
     type: mongoose.Schema.Types.ObjectId,
@@ -102,11 +88,7 @@ const conversationSchema = new mongoose.Schema({
       type: Date,
     }
   },
-  // Per-user timestamp of when they last fetched messages (for unread detection)
-  lastReadBy: [{
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    at: { type: Date }
-  }],
+  lastReadAt: Date,
   // Initial prompt to send automatically after container setup (set via MCP tool)
   initialPrompt: {
     type: String,
@@ -118,19 +100,26 @@ const conversationSchema = new mongoose.Schema({
     title: { type: String, default: '' },
     sourceBranch: { type: String, default: '' },
     externalId: { type: String },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     createdAt: { type: Date, default: Date.now }
   }]
 }, {
   timestamps: true
 });
 
-conversationSchema.index({ workspace: 1 });
+// Ignore historical ownership metadata without rewriting existing records.
+conversationSchema.pre('init', function (doc) {
+  delete doc.createdBy;
+  delete doc.deletedBy;
+  delete doc.participants;
+  delete doc.workspace;
+  delete doc.lastReadBy;
+  for (const pr of doc.pullRequests || []) delete pr.createdBy;
+});
+
 conversationSchema.index({ agent: 1 });
 
 conversationSchema.plugin(mongoose_delete, {
   deletedAt: true,
-  deletedBy: true,
   overrideMethods: 'all'
 });
 

@@ -63,7 +63,7 @@ export default function McpServersEditPage() {
       const registration = server.auth?.oauth?.registration === 'manual' ? 'manual' : 'dynamic';
       setAuth({
         ...DEFAULT_AUTH,
-        mode: server.auth?.mode === 'oauth-user' ? 'oauth-user' : 'shared',
+        mode: server.auth?.mode === 'oauth' ? 'oauth' : 'shared',
         scopes: server.auth?.oauth?.scopes || '',
         registration,
         clientId: registration === 'manual' ? (server.auth?.oauth?.clientId || '') : '',
@@ -104,11 +104,11 @@ export default function McpServersEditPage() {
     if (formData.type === 'remote') {
       payload.url = formData.url;
       payload.auth = buildAuthPayload(auth);
-      if (payload.auth.mode === 'oauth-user' && payload.auth.oauth.registration === 'manual' && !payload.auth.oauth.clientId) {
+      if (payload.auth.mode === 'oauth' && payload.auth.oauth.registration === 'manual' && !payload.auth.oauth.clientId) {
         toast.error(t("mcpAuth.clientIdRequired"));
         return;
       }
-      if (headers && auth.mode !== 'oauth-user') payload.headers = headers;
+      if (headers && auth.mode !== 'oauth') payload.headers = headers;
     } else if (formData.type === 'openapi') {
       const enabledOps = operations.filter((o) => o.enabled !== false);
       if (enabledOps.length === 0) {
@@ -272,7 +272,7 @@ export default function McpServersEditPage() {
               <McpAuthFields auth={auth} onChange={setAuth} url={formData.url} oauthInfo={oauthInfo} />
             )}
 
-            {formData.type === 'remote' && auth.mode !== 'oauth-user' && (
+            {formData.type === 'remote' && auth.mode !== 'oauth' && (
               <FormControl>
                 <FormLabel sx={{ color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.8rem' }}>
                   {t("mcpEdit.headersJson")}

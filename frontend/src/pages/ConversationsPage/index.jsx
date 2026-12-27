@@ -1,3 +1,4 @@
+import { conversationPath } from "../../utils/conversationPath";
 import React, { useCallback, useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ChatInterface from '../../components/ChatInterface';
@@ -6,7 +7,6 @@ import { PanelProvider } from '../../contexts/PanelContext';
 import WindowManager from '../../components/WindowManager';
 import { useConversations } from '../../contexts/ConversationsContext';
 import { api } from '../../api/client';
-import { useWorkspaces } from '../../contexts/WorkspacesContext';
 import '../../App.css';
 
 const SERVICES_POLL_INTERVAL = 30000;
@@ -15,7 +15,6 @@ function ConversationsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { loadConversations, handleConversationCreated, conversations } = useConversations();
-  const { activeWorkspace, navigateToConversation } = useWorkspaces();
 
   const conversationId = id === 'new' ? 'new' : id || null;
   const [services, setServices] = useState([]);
@@ -32,21 +31,21 @@ function ConversationsPage() {
     let cancelled = false;
     const fetchServices = async () => {
       try {
-        const res = await api.getServices(activeWorkspace?._id, conversationId);
+        const res = await api.getServices(conversationId);
         if (!cancelled) setServices(res.services || []);
       } catch { if (!cancelled) setServices([]); }
     };
     fetchServices();
     const interval = setInterval(fetchServices, SERVICES_POLL_INTERVAL);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [conversationId, conversationEnvStatus, activeWorkspace?._id]);
+  }, [conversationId, conversationEnvStatus]);
 
   const handleConversationUpdate = () => loadConversations();
 
   const onConversationCreated = useCallback((newConv) => {
     handleConversationCreated(newConv);
-    navigateToConversation(newConv._id);
-  }, [handleConversationCreated, navigateToConversation]);
+    navigate(conversationPath(newConv._id));
+  }, [handleConversationCreated, navigate]);
 
   const handleSessionInfoUpdate = useCallback(() => {
     if (window.__sessionSidebarRefresh) window.__sessionSidebarRefresh();

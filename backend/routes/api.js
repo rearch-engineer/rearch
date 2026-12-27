@@ -1,8 +1,12 @@
 import { Elysia } from "elysia";
+import {
+  listDirectory,
+  readFile as readContainerFile,
+  writeFile as writeContainerFile,
+} from "../utils/containerFiles.js";
 import Docker from "dockerode";
 import { z } from "zod";
 import Conversation from "../models/Conversation.js";
-import User from "../models/User.js";
 import Connection from "../models/Connection.js";
 import {
   resolveAgentForNewConversation,
@@ -35,7 +39,6 @@ import {
   createPullRequest as createGithubPR,
   listCollaborators as listGithubCollaborators,
 } from "../utils/github/github.js";
-import { authPlugin } from "../middleware/auth.js";
 import { broadcast } from "../ws.js";
 import { addJobToQueue } from "../queue/config.js";
 
@@ -149,13 +152,48 @@ function validateObjectId(id) {
   return OBJECT_ID_RE.test(id);
 }
 
+/**
+ * Return the running container ID of a conversation, or set a 503 and return null.
+ */
+function runningContainerId(conversation, set) {
+  if (
+    conversation.environment?.status !== "running" ||
+    !conversation.environment?.container
+  ) {
+    set.status = 503;
+    return null;
+  }
+  return conversation.environment.container;
+}
+
+/**
+ * Map a file-operation error to an HTTP response.
+ */
+function fileRouteError(err, set, logPrefix) {
+  if (!err?.status || err.status >= 500) console.error(`${logPrefix}:`, err);
+  set.status = err?.status || 500;
+  return { error: err?.message || "Internal error" };
+}
+
+async function loadConversation(conversationId, set) {
+  if (!OBJECT_ID_RE.test(conversationId)) {
+    set.status = 400;
+    return null;
+  }
+  const conversation = await Conversation.findById(conversationId);
+  if (!conversation) {
+    set.status = 404;
+    return null;
+  }
+  return conversation;
+}
+
 // ─── Router ───────────────────────────────────────────────────────────────────
 
 const router = new Elysia({ prefix: "/api" })
-  .use(authPlugin)
 
   // Create new conversation (runs with an agent)
-  .post("/conversations", async ({ body, user, set }) => {
+  .post("/conversations", async ({ body, set }) => {
     const parsed = createConversationBody.safeParse(body);
     if (!parsed.success) {
       set.status = 400;
@@ -176,7 +214,6 @@ const router = new Elysia({ prefix: "/api" })
 
       return await startConversationForAgent({
         agent,
-        userId: user.userId,
         title,
       });
     } catch (err) {
@@ -187,7 +224,7 @@ const router = new Elysia({ prefix: "/api" })
 
   // Create conversation by agent name (used by /start#<name> links).
   // Repository names are matched too so legacy links keep working.
-  .post("/conversations/start-by-name", async ({ body, user, set }) => {
+  .post("/conversations/start-by-name", async ({ body, set }) => {
     const { name } = body || {};
     if (!name || typeof name !== "string" || !name.trim()) {
       set.status = 400;
@@ -201,15 +238,15 @@ const router = new Elysia({ prefix: "/api" })
         return { error: "agent-not-found" };
       }
 
-      return await startConversationForAgent({ agent, userId: user.userId });
+      return await startConversationForAgent({ agent });
     } catch (err) {
       set.status = 500;
       return { error: err.message };
     }
   })
 
-  // Search conversations for current user
-  .get("/conversations/search", async ({ query, user, set }) => {
+  // Search conversations
+  .get("/conversations/search", async ({ query, set }) => {
     const parsed = searchConversationsQuery.safeParse(query);
     if (!parsed.success) {
       set.status = 400;
@@ -222,7 +259,6 @@ const router = new Elysia({ prefix: "/api" })
         return [];
       }
       const conversations = await Conversation.find({
-        createdBy: user.userId,
         title: { $regex: q.trim(), $options: "i" },
       })
         .sort({ createdAt: -1 })
@@ -235,12 +271,10 @@ const router = new Elysia({ prefix: "/api" })
     }
   })
 
-  // Get all conversations for current user
-  .get("/conversations", async ({ user, set }) => {
+  // Get all conversations
+  .get("/conversations", async ({ set }) => {
     try {
-      const conversations = await Conversation.find({
-        createdBy: user.userId,
-      })
+      const conversations = await Conversation.find()
         .sort({ createdAt: -1 })
         .populate("resource", "name")
         .populate("agent", "name");
@@ -261,12 +295,8 @@ const router = new Elysia({ prefix: "/api" })
         // Session status: "busy", "idle", or null
         obj.sessionStatus = statusMap[convId] || null;
 
-        // Unread detection: compare user's lastReadBy.at against updatedAt
-        const readEntry = (conv.lastReadBy || []).find(
-          (entry) => entry.user?.toString() === user.userId,
-        );
-        if (readEntry) {
-          obj.hasUnread = conv.updatedAt > readEntry.at;
+        if (conv.lastReadAt) {
+          obj.hasUnread = conv.updatedAt > conv.lastReadAt;
         } else {
           // Never read: unread only if conversation has been updated since creation
           // (i.e., there has been activity beyond the initial creation)
@@ -286,7 +316,7 @@ const router = new Elysia({ prefix: "/api" })
   })
 
   // Get conversation details
-  .get("/conversations/:id", async ({ params, user, set }) => {
+  .get("/conversations/:id", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -294,10 +324,6 @@ const router = new Elysia({ prefix: "/api" })
 
     try {
       let conversation = await Conversation.findById(params.id)
-        .populate(
-          "participants",
-          "profile.display_name profile.avatar_fileId account.username account.email",
-        )
         .populate("resource", "name")
         .populate("agent", "name");
       if (!conversation) {
@@ -313,10 +339,6 @@ const router = new Elysia({ prefix: "/api" })
         if (reconciledStatus.containerStatus !== "running") {
           // Status was corrected in MongoDB by getContainerStatus — reload
           conversation = await Conversation.findById(params.id)
-            .populate(
-              "participants",
-              "profile.display_name profile.avatar_fileId account.username account.email",
-            )
             .populate("resource", "name")
             .populate("agent", "name");
         }
@@ -330,7 +352,7 @@ const router = new Elysia({ prefix: "/api" })
   })
 
   // Get messages for a conversation (from OpenCode session)
-  .get("/conversations/:id/messages", async ({ params, user, set }) => {
+  .get("/conversations/:id/messages", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -377,22 +399,12 @@ const router = new Elysia({ prefix: "/api" })
         }
       }
 
-      // Side effect: mark conversation as read for the requesting user
-      const userId = user.userId;
-      const existingEntry = (conversation.lastReadBy || []).find(
-        (entry) => entry.user?.toString() === userId,
+      // Reading messages should not count as new activity.
+      await Conversation.updateOne(
+        { _id: params.id },
+        { $max: { lastReadAt: new Date() } },
+        { timestamps: false },
       );
-      if (existingEntry) {
-        await Conversation.updateOne(
-          { _id: params.id, "lastReadBy.user": userId },
-          { $set: { "lastReadBy.$.at": new Date() } },
-        );
-      } else {
-        await Conversation.updateOne(
-          { _id: params.id },
-          { $push: { lastReadBy: { user: userId, at: new Date() } } },
-        );
-      }
 
       return messages;
     } catch (err) {
@@ -402,7 +414,7 @@ const router = new Elysia({ prefix: "/api" })
   })
 
   // Rename conversation
-  .patch("/conversations/:id", async ({ params, body, user, set }) => {
+  .patch("/conversations/:id", async ({ params, body, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -432,7 +444,7 @@ const router = new Elysia({ prefix: "/api" })
   })
 
   // Delete conversation (soft-delete + async container cleanup)
-  .delete("/conversations/:id", async ({ params, user, set }) => {
+  .delete("/conversations/:id", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -447,7 +459,7 @@ const router = new Elysia({ prefix: "/api" })
         return { error: "Conversation not found" };
       }
 
-      await conversation.delete(user.userId);
+      await conversation.delete();
 
       // Enqueue async container cleanup job
       await destroyConversation(params.id);
@@ -460,7 +472,7 @@ const router = new Elysia({ prefix: "/api" })
   })
 
   // Send message and get AI response (streaming via OpenCode agent)
-  .post("/conversations/:id/messages", async ({ params, body, user, set }) => {
+  .post("/conversations/:id/messages", async ({ params, body, set }) => {
     console.log("Handler triggered");
 
     if (!validateObjectId(params.id)) {
@@ -505,13 +517,6 @@ const router = new Elysia({ prefix: "/api" })
       };
     }
 
-    // Track this user as a participant (upsert-style, no duplicates)
-    await Conversation.findByIdAndUpdate(conversationId, {
-      $addToSet: { participants: user.userId },
-    });
-
-    console.log("Ensured user is part of conversation");
-
     // AbortController lets us tear down the SSE subscription to the OpenCode
     // container when the client disconnects or the stream ends.
     const streamAbortController = new AbortController();
@@ -535,7 +540,6 @@ const router = new Elysia({ prefix: "/api" })
             model,
             agent,
             files,
-            userId: user.userId,
             signal: streamAbortController.signal,
           });
 
@@ -586,7 +590,7 @@ const router = new Elysia({ prefix: "/api" })
    */
   .post(
     "/conversations/:id/question/:requestId/reply",
-    async ({ params, body, user, set }) => {
+    async ({ params, body, set }) => {
       if (!validateObjectId(params.id)) {
         set.status = 400;
         return { error: "Invalid ID format" };
@@ -633,7 +637,7 @@ const router = new Elysia({ prefix: "/api" })
    */
   .post(
     "/conversations/:id/question/:requestId/reject",
-    async ({ params, user, set }) => {
+    async ({ params, set }) => {
       if (!validateObjectId(params.id)) {
         set.status = 400;
         return { error: "Invalid ID format" };
@@ -670,7 +674,7 @@ const router = new Elysia({ prefix: "/api" })
    */
   .post(
     "/conversations/:id/permission/:requestId/reply",
-    async ({ params, body, user, set }) => {
+    async ({ params, body, set }) => {
       if (!validateObjectId(params.id)) {
         set.status = 400;
         return { error: "Invalid ID format" };
@@ -721,7 +725,7 @@ const router = new Elysia({ prefix: "/api" })
    * Get available providers and models from the conversation's container
    * GET /conversations/:id/providers
    */
-  .get("/conversations/:id/providers", async ({ params, user, set }) => {
+  .get("/conversations/:id/providers", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -754,7 +758,7 @@ const router = new Elysia({ prefix: "/api" })
    * Get available agents from the conversation's container
    * GET /conversations/:id/agents
    */
-  .get("/conversations/:id/agents", async ({ params, user, set }) => {
+  .get("/conversations/:id/agents", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -787,7 +791,7 @@ const router = new Elysia({ prefix: "/api" })
    * Get session info (repo name, context window usage, cost)
    * GET /conversations/:id/session-info
    */
-  .get("/conversations/:id/session-info", async ({ params, user, set }) => {
+  .get("/conversations/:id/session-info", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -809,7 +813,7 @@ const router = new Elysia({ prefix: "/api" })
    * Joins the agent's service definitions with live Docker port mappings
    * GET /conversations/:id/services
    */
-  .get("/conversations/:id/services", async ({ params, user, set }) => {
+  .get("/conversations/:id/services", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -884,6 +888,90 @@ const router = new Elysia({ prefix: "/api" })
   })
 
   // ============================================================================
+  // Repository Files Endpoints (sidebar "Files" panel)
+  // ============================================================================
+
+  /**
+   * List a directory of the repository inside the conversation's container
+   * GET /conversations/:id/files?path=<relative directory>
+   */
+  .get(
+    "/conversations/:id/files",
+    async ({ params, query, set }) => {
+      const conversation = await loadConversation(params.id, set);
+      if (!conversation) return { error: "Not found" };
+
+      const containerId = runningContainerId(conversation, set);
+      if (!containerId) return { error: "Container not running" };
+
+      try {
+        const relPath = typeof query?.path === "string" ? query.path : "";
+        const entries = await listDirectory(containerId, relPath);
+        return { path: relPath, entries };
+      } catch (err) {
+        return fileRouteError(err, set, "Error listing files");
+      }
+    },
+  )
+
+  /**
+   * Read a text file of the repository inside the conversation's container
+   * GET /conversations/:id/files/content?path=<relative file>
+   */
+  .get(
+    "/conversations/:id/files/content",
+    async ({ params, query, set }) => {
+      const conversation = await loadConversation(params.id, set);
+      if (!conversation) return { error: "Not found" };
+
+      const containerId = runningContainerId(conversation, set);
+      if (!containerId) return { error: "Container not running" };
+
+      if (typeof query?.path !== "string" || !query.path) {
+        set.status = 400;
+        return { error: "Path is required" };
+      }
+
+      try {
+        return await readContainerFile(containerId, query.path);
+      } catch (err) {
+        return fileRouteError(err, set, "Error reading file");
+      }
+    },
+  )
+
+  /**
+   * Write a text file of the repository inside the conversation's container
+   * PUT /conversations/:id/files/content
+   * Body: { path: string, content: string }
+   */
+  .put(
+    "/conversations/:id/files/content",
+    async ({ params, body, set }) => {
+      const conversation = await loadConversation(params.id, set);
+      if (!conversation) return { error: "Not found" };
+
+      const containerId = runningContainerId(conversation, set);
+      if (!containerId) return { error: "Container not running" };
+
+      if (typeof body?.path !== "string" || !body.path) {
+        set.status = 400;
+        return { error: "Path is required" };
+      }
+      if (typeof body?.content !== "string") {
+        set.status = 400;
+        return { error: "Content must be a string" };
+      }
+
+      try {
+        return await writeContainerFile(containerId, body.path, body.content);
+      } catch (err) {
+        return fileRouteError(err, set, "Error writing file");
+      }
+    },
+  )
+
+  // ============================================================================
   // Git Operations Endpoints
   // Commit, push, and create pull requests from container changes
   // ============================================================================
@@ -893,7 +981,7 @@ const router = new Elysia({ prefix: "/api" })
    * Returns per-file additions/deletions (lightweight, suitable for polling)
    * GET /conversations/:id/git-files
    */
-  .get("/conversations/:id/git-files", async ({ params, user, set }) => {
+  .get("/conversations/:id/git-files", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -972,7 +1060,7 @@ const router = new Elysia({ prefix: "/api" })
    * Returns the working tree diff (uncommitted changes)
    * GET /conversations/:id/git-diff
    */
-  .get("/conversations/:id/git-diff", async ({ params, user, set }) => {
+  .get("/conversations/:id/git-diff", async ({ params, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -1050,7 +1138,7 @@ const router = new Elysia({ prefix: "/api" })
    */
   .post(
     "/conversations/:id/git-diff-file",
-    async ({ params, body, user, set }) => {
+    async ({ params, body, set }) => {
       if (!validateObjectId(params.id)) {
         set.status = 400;
         return { error: "Invalid ID format" };
@@ -1215,7 +1303,7 @@ const router = new Elysia({ prefix: "/api" })
    */
   .post(
     "/conversations/:id/git-commit-push",
-    async ({ params, body, user, set }) => {
+    async ({ params, body, set }) => {
       if (!validateObjectId(params.id)) {
         set.status = 400;
         return { error: "Invalid ID format" };
@@ -1340,7 +1428,7 @@ const router = new Elysia({ prefix: "/api" })
    * POST /conversations/:id/create-pr
    * Body: { title: string, description?: string, sourceBranch: string }
    */
-  .post("/conversations/:id/create-pr", async ({ params, body, user, set }) => {
+  .post("/conversations/:id/create-pr", async ({ params, body, set }) => {
     if (!validateObjectId(params.id)) {
       set.status = 400;
       return { error: "Invalid ID format" };
@@ -1419,7 +1507,6 @@ const router = new Elysia({ prefix: "/api" })
             title: pr.title || title,
             sourceBranch,
             externalId: pr.id ? String(pr.id) : undefined,
-            createdBy: user.userId,
             createdAt: new Date(),
           },
         },

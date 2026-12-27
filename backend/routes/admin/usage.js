@@ -2,7 +2,6 @@ import { Elysia } from 'elysia';
 import mongoose from "mongoose";
 import { z } from "zod";
 import Conversation from "../../models/Conversation.js";
-import User from "../../models/User.js";
 import Resource from "../../models/Resource.js";
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
@@ -13,7 +12,6 @@ const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 const usageQuerySchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
-  userId: z.string().regex(OBJECT_ID_RE, "Invalid userId format.").optional(),
   resource: z.string().regex(OBJECT_ID_RE, "Invalid resource ID format.").optional(),
 }).refine(
   (data) => {
@@ -29,15 +27,6 @@ const usageQuerySchema = z.object({
   },
   { message: "from and to must be valid date strings (ISO 8601 format)." },
 );
-
-/**
- * For a given conversation, find the userId of the first user-role message.
- * Since messages are no longer stored in MongoDB, we cannot determine the user
- * from the message collection. Returns null.
- */
-async function getConversationUserId(conversationId) {
-  return null;
-}
 
 /**
  * For a given conversation, get an approximate "last activity" timestamp.
@@ -60,31 +49,16 @@ const router = new Elysia({ prefix: '/usage' });
 /**
  * GET /api/admin/usage/filters
  *
- * Returns the list of users and sub-resources (repositories) available for
+ * Returns the list of resources (repositories) available for
  * filtering. Used to populate the dropdown selectors in the UI.
  */
 router.get("/filters", async ({ status }) => {
   try {
-    const [users, resources] = await Promise.all([
-      User.find({ "account.status": "active" })
-        .select("_id profile.display_name profile.avatar_fileId account.username account.email")
-        .lean(),
-      Resource.find()
-        .select("_id name resource")
-        .populate("connection", "name")
-        .lean(),
-    ]);
-
+    const resources = await Resource.find()
+      .select("_id name connection")
+      .populate("connection", "name")
+      .lean();
     return {
-      users: users.map((u) => ({
-        _id: u._id,
-        displayName:
-          u.profile?.display_name ||
-          u.account?.username ||
-          u.account?.email ||
-          "Unknown",
-        avatarFileId: u.profile?.avatar_fileId || null,
-      })),
       resources: resources.map((sr) => ({
         _id: sr._id,
         name: sr.name,
@@ -105,7 +79,6 @@ router.get("/filters", async ({ status }) => {
  * Query params:
  *   - from: ISO date string (default: 7 days ago)
  *   - to:   ISO date string (default: now)
- *   - userId: filter by user (ObjectId)
  *   - resource: filter by repository/sub-resource (ObjectId)
  */
 router.get("/", async ({ query, status }) => {
@@ -118,7 +91,6 @@ router.get("/", async ({ query, status }) => {
     const now = new Date();
     const from = parsed.data.from ? new Date(parsed.data.from) : new Date(now - 7 * 24 * 60 * 60 * 1000);
     const to = parsed.data.to ? new Date(parsed.data.to) : now;
-    const filterUserId = parsed.data.userId || null;
     const filterResource = parsed.data.resource || null;
 
     // ── Step 1: Build base match for conversations in date range ──────────
@@ -131,7 +103,7 @@ router.get("/", async ({ query, status }) => {
     }
 
     // ── Step 2: Get all matching conversations ───────────────────────────
-    let conversations = await Conversation.find(baseMatch)
+    const conversations = await Conversation.find(baseMatch)
       .select("_id title cost contextUsage resource pullRequests createdAt updatedAt")
       .populate({
         path: "resource",
@@ -139,26 +111,6 @@ router.get("/", async ({ query, status }) => {
         populate: { path: "connection", select: "name" },
       })
       .lean();
-
-    // ── Step 3: If filtering by user, resolve user ownership per convo ───
-    const convoUserMap = new Map();
-
-    if (filterUserId || true) {
-      await Promise.all(
-        conversations.map(async (conv) => {
-          const userId = await getConversationUserId(conv._id.toString());
-          convoUserMap.set(conv._id.toString(), userId);
-        })
-      );
-
-      if (filterUserId) {
-        const filterOid = filterUserId.toString();
-        conversations = conversations.filter((conv) => {
-          const uid = convoUserMap.get(conv._id.toString());
-          return uid && uid.toString() === filterOid;
-        });
-      }
-    }
 
     // ── Step 4: Determine active/closed status per conversation ──────────
     let activeCount = 0;
@@ -207,48 +159,6 @@ router.get("/", async ({ query, status }) => {
       });
       cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
-
-    // ── Step 7: Cost per user ────────────────────────────────────────────
-    const userCostMap = new Map();
-    for (const conv of conversations) {
-      const userId = convoUserMap.get(conv._id.toString());
-      if (!userId) continue;
-      const key = userId.toString();
-      userCostMap.set(key, (userCostMap.get(key) || 0) + (conv.cost?.total || 0));
-    }
-
-    // Resolve user display names
-    const allUserIds = new Set([...userCostMap.keys()]);
-    for (const conv of conversations) {
-      for (const pr of (conv.pullRequests || [])) {
-        if (pr.createdBy) allUserIds.add(pr.createdBy.toString());
-      }
-    }
-    const userIdsArray = [...allUserIds].map((id) => new mongoose.Types.ObjectId(id));
-    const users = userIdsArray.length
-      ? await User.find({ _id: { $in: userIdsArray } })
-          .select("_id profile.display_name profile.avatar_fileId account.username account.email")
-          .lean()
-      : [];
-
-    const userNameMap = new Map();
-    const userAvatarMap = new Map();
-    for (const u of users) {
-      userNameMap.set(
-        u._id.toString(),
-        u.profile?.display_name || u.account?.username || u.account?.email || "Unknown"
-      );
-      userAvatarMap.set(u._id.toString(), u.profile?.avatar_fileId || null);
-    }
-
-    const costPerUser = [...userCostMap.entries()]
-      .map(([userId, cost]) => ({
-        userId,
-        name: userNameMap.get(userId) || "Unknown",
-        avatarFileId: userAvatarMap.get(userId) || null,
-        cost: Math.round(cost * 10000) / 10000,
-      }))
-      .sort((a, b) => b.cost - a.cost);
 
     // ── Step 8: Cost per resource/repo ───────────────────────────────────
     const repoCostMap = new Map();
@@ -317,13 +227,9 @@ router.get("/", async ({ query, status }) => {
 
     // ── Step 10: Build conversations list ───────────────────────────────
     const conversationsList = conversations.map((conv) => {
-      const userId = convoUserMap.get(conv._id.toString());
-      const uidStr = userId ? userId.toString() : null;
       return {
         _id: conv._id,
         title: conv.title || "New Conversation",
-        user: uidStr ? (userNameMap.get(uidStr) || "Unknown") : "Unknown",
-        userAvatarFileId: uidStr ? (userAvatarMap.get(uidStr) || null) : null,
         repository: repoNameMap.get(conv.resource?._id?.toString() || conv.resource?.toString()) ||
           (conv.resource?.name || "Unknown"),
         cost: Math.round((conv.cost?.total || 0) * 10000) / 10000,
@@ -339,9 +245,6 @@ router.get("/", async ({ query, status }) => {
       for (const pr of prs) {
         const prDate = new Date(pr.createdAt);
         if (prDate >= from && prDate <= to) {
-          const createdByName = pr.createdBy
-            ? (userNameMap.get(pr.createdBy.toString()) || "Unknown")
-            : "Unknown";
           pullRequestsList.push({
             _id: pr._id,
             title: pr.title || "(No title)",
@@ -349,7 +252,6 @@ router.get("/", async ({ query, status }) => {
             sourceBranch: pr.sourceBranch || "",
             conversationTitle: conv.title || "New Conversation",
             conversationId: conv._id,
-            createdBy: createdByName,
             createdAt: pr.createdAt,
           });
         }
@@ -371,7 +273,6 @@ router.get("/", async ({ query, status }) => {
       costOverTime,
       conversationsOverTime,
       pullRequestsOverTime,
-      costPerUser,
       costPerResource,
       conversationsList,
       pullRequestsList,

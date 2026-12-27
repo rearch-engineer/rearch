@@ -42,12 +42,6 @@ const agentSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    // Optional workspace scoping (null = available to every workspace)
-    workspace: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Workspace",
-      default: null,
-    },
 
     // ── Resources ───────────────────────────────────────────────────────
     // Primary repository cloned into the container (optional)

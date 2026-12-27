@@ -25,21 +25,6 @@ const containerCleanupSchema = z.object({
   idleRemoveMinutes: z.number().min(1).max(10080).optional(), // up to 7 days
 });
 
-const signupSchema = z.object({
-  restrictSignups: z.boolean().optional(),
-  allowedDomains: z
-    .array(
-      z
-        .string()
-        .min(1)
-        .regex(
-          /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/,
-          "Invalid domain format",
-        ),
-    )
-    .optional(),
-});
-
 const integrationsSchema = z.object({
   githubCopilotEnabled: z.boolean().optional(),
 });
@@ -54,57 +39,12 @@ const router = new Elysia({ prefix: "/settings" })
    */
   .get("/", async ({ status }) => {
     try {
-      const settings = await Setting.find();
+      // Only expose configuration, never stored integration credentials.
+      const settings = await Setting.find({
+        key: { $in: ["integrations", "dockerRebuild", "containerCleanup"] },
+      });
       return settings;
     } catch (err) {
-      return status(500, { error: err.message });
-    }
-  })
-
-  // ─── Signup restriction settings ────────────────────────────────────────
-
-  /**
-   * Update signup restriction settings
-   * PUT /api/admin/settings/signup
-   */
-  .put("/signup", async ({ body, user, status }) => {
-    try {
-      const parsed = signupSchema.safeParse(body);
-      if (!parsed.success) {
-        return status(400, {
-          error: parsed.error.errors.map((e) => e.message).join(", "),
-        });
-      }
-
-      const { restrictSignups, allowedDomains } = parsed.data;
-
-      // Get current value or defaults
-      const existing = await Setting.findOne({ key: "signup" });
-      const current = existing?.value || {
-        restrictSignups: false,
-        allowedDomains: [],
-      };
-
-      const value = {
-        restrictSignups:
-          restrictSignups !== undefined
-            ? restrictSignups
-            : current.restrictSignups,
-        allowedDomains:
-          allowedDomains !== undefined
-            ? allowedDomains.map((d) => d.toLowerCase().trim()).filter(Boolean)
-            : current.allowedDomains,
-      };
-
-      const setting = await Setting.findOneAndUpdate(
-        { key: "signup" },
-        { key: "signup", value },
-        { upsert: true, new: true },
-      );
-
-      return setting;
-    } catch (err) {
-      console.error("Error updating signup settings:", err);
       return status(500, { error: err.message });
     }
   })
@@ -132,7 +72,7 @@ const router = new Elysia({ prefix: "/settings" })
    * Update integrations settings
    * PUT /api/admin/settings/integrations
    */
-  .put("/integrations", async ({ body, user, status }) => {
+  .put("/integrations", async ({ body, status }) => {
     try {
       const parsed = integrationsSchema.safeParse(body);
       if (!parsed.success) {
@@ -191,7 +131,7 @@ const router = new Elysia({ prefix: "/settings" })
    * Update docker rebuild schedule settings
    * PUT /api/admin/settings/docker-rebuild
    */
-  .put("/docker-rebuild", async ({ body, user, status }) => {
+  .put("/docker-rebuild", async ({ body, status }) => {
     try {
       const parsed = dockerRebuildSchema.safeParse(body);
       if (!parsed.success) {
@@ -233,7 +173,7 @@ const router = new Elysia({ prefix: "/settings" })
    * Trigger rebuild of all docker images now
    * POST /api/admin/settings/docker-rebuild/trigger
    */
-  .post("/docker-rebuild/trigger", async ({ user, status }) => {
+  .post("/docker-rebuild/trigger", async ({ status }) => {
     try {
       const jobs = await triggerRebuildAll();
 
@@ -290,7 +230,7 @@ const router = new Elysia({ prefix: "/settings" })
    * Update container cleanup settings
    * PUT /api/admin/settings/container-cleanup
    */
-  .put("/container-cleanup", async ({ body, user, status }) => {
+  .put("/container-cleanup", async ({ body, status }) => {
     try {
       const parsed = containerCleanupSchema.safeParse(body);
       if (!parsed.success) {
@@ -342,7 +282,7 @@ const router = new Elysia({ prefix: "/settings" })
    * Trigger container cleanup now
    * POST /api/admin/settings/container-cleanup/trigger
    */
-  .post("/container-cleanup/trigger", async ({ user, status }) => {
+  .post("/container-cleanup/trigger", async ({ status }) => {
     try {
       const result = await triggerContainerCleanup();
 

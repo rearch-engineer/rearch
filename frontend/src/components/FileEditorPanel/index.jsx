@@ -10,7 +10,6 @@ import CircularProgress from "@mui/joy/CircularProgress";
 import SaveOutlined from "@mui/icons-material/SaveOutlined";
 import RefreshOutlined from "@mui/icons-material/RefreshOutlined";
 import { api } from "../../api/client";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
 import { useConversations } from "../../contexts/ConversationsContext";
 import { usePanels } from "../../contexts/PanelContext";
 import { useConfirm } from "../../contexts/ConfirmContext";
@@ -56,12 +55,10 @@ const FileEditorPanel = ({ conversationId, panelId, filePath }) => {
   const { t } = useTranslation("FileEditorPanel");
   const { mode, systemMode } = useColorScheme();
   const monacoTheme = (mode === "system" ? systemMode : mode) === "dark" ? "vs-dark" : "vs";
-  const { activeWorkspace } = useWorkspaces();
   const { conversations } = useConversations();
   const { registerPanelActions, unregisterPanelActions, setPanelDirty } = usePanels();
   const confirm = useConfirm();
   const toast = useToast();
-  const workspaceId = activeWorkspace?._id;
   const isRunning = conversations.find((c) => c._id === conversationId)?.environment?.status === "running";
   const fileName = filePath.split("/").pop();
 
@@ -75,10 +72,10 @@ const FileEditorPanel = ({ conversationId, panelId, filePath }) => {
   const editorRef = useRef(null);
 
   const load = useCallback(async () => {
-    if (!workspaceId || !conversationId) return;
+    if (!conversationId) return;
     setState({ status: "loading" });
     try {
-      const res = await api.readFile(workspaceId, conversationId, filePath);
+      const res = await api.readFile(conversationId, filePath);
       if (res.binary) {
         setState({ status: "binary" });
         return;
@@ -96,7 +93,7 @@ const FileEditorPanel = ({ conversationId, panelId, filePath }) => {
               : "error";
       setState({ status, message });
     }
-  }, [workspaceId, conversationId, filePath]);
+  }, [conversationId, filePath]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -119,7 +116,7 @@ const FileEditorPanel = ({ conversationId, panelId, filePath }) => {
     if (toSave === savedContent) return;
     setSaving(true);
     try {
-      await api.writeFile(workspaceId, conversationId, filePath, toSave);
+      await api.writeFile(conversationId, filePath, toSave);
       setContent(toSave);
       setSavedContent(toSave);
       setSavedOnce(true);
@@ -129,7 +126,7 @@ const FileEditorPanel = ({ conversationId, panelId, filePath }) => {
     } finally {
       setSaving(false);
     }
-  }, [state.status, saving, content, savedContent, workspaceId, conversationId, filePath, toast, t]);
+  }, [state.status, saving, content, savedContent, conversationId, filePath, toast, t]);
 
   const saveRef = useRef(save);
   saveRef.current = save;

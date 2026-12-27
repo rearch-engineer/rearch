@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
 import McpServer from "../../models/McpServer.js";
-import McpUserCredential from "../../models/McpUserCredential.js";
+import McpCredential from "../../models/McpCredential.js";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -9,7 +9,7 @@ import { downloadFileBuffer } from "../../utils/gridfs.js";
 import { parseOpenApiSpec, loadSpec } from "../../utils/mcp/openapiParser.js";
 import { suggestCuration } from "../../utils/mcp/openapiAiCuration.js";
 import { discoverOAuth } from "../../utils/mcp/oauth.js";
-import { ensureOAuthClient, getIntegrationsRedirectUri } from "../../utils/mcp/userCredentials.js";
+import { ensureOAuthClient, getIntegrationsRedirectUri } from "../../utils/mcp/credentials.js";
 import { encrypt } from "../../utils/encryption.js";
 
 // ─── Gallery Data ─────────────────────────────────────────────────────────────
@@ -62,7 +62,7 @@ const openApiOperationSchema = z.object({
 
 const authSchema = z
   .object({
-    mode: z.enum(["shared", "oauth-user"]).optional().default("shared"),
+    mode: z.enum(["shared", "oauth"]).optional().default("shared"),
     oauth: z
       .object({
         scopes: z.string().max(500).optional().default(""),
@@ -77,15 +77,15 @@ const authSchema = z
 
 // Shared validation for the type-specific required fields.
 function refineByType(data, ctx) {
-  if (data.auth?.mode === "oauth-user" && data.type !== "remote") {
+  if (data.auth?.mode === "oauth" && data.type !== "remote") {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Per-user OAuth is only available for remote servers",
+      message: "Shared OAuth is only available for remote servers",
       path: ["auth", "mode"],
     });
   }
   if (
-    data.auth?.mode === "oauth-user" &&
+    data.auth?.mode === "oauth" &&
     data.auth?.oauth?.registration === "manual" &&
     !data.auth?.oauth?.clientId
   ) {
@@ -175,19 +175,19 @@ const MCP_PROXY_URL = process.env.MCP_PROXY_URL || "http://mcp-proxy:3100";
 
 /**
  * Merge the admin-submitted `auth` block into a server document, preserving
- * discovered OAuth metadata/registration when the mode stays `oauth-user`.
+ * discovered OAuth metadata/registration when the mode stays `oauth`.
  */
 function applyAuth(server, auth) {
   const mode = auth?.mode || "shared";
   const prev = server.auth?.oauth?.toObject ? server.auth.oauth.toObject() : server.auth?.oauth || {};
   const registration = auth?.oauth?.registration || prev.registration || "dynamic";
   const next = {
-    ...(mode === "oauth-user" ? prev : {}),
+    ...(mode === "oauth" ? prev : {}),
     scopes: auth?.oauth?.scopes ?? prev.scopes ?? "",
     registration,
   };
 
-  if (mode === "oauth-user" && registration === "manual") {
+  if (mode === "oauth" && registration === "manual") {
     // Admin-registered OAuth app: take the client ID as given, keep the stored
     // secret unless a new one was supplied.
     next.clientId = auth?.oauth?.clientId || prev.clientId || null;
@@ -199,7 +199,7 @@ function applyAuth(server, auth) {
     next.tokenEndpointAuthMethod = next.clientSecret?.ciphertext ? "client_secret_post" : "none";
     next.redirectUri = getIntegrationsRedirectUri();
     next.registeredAt = prev.registration === "manual" ? prev.registeredAt || new Date() : new Date();
-  } else if (mode === "oauth-user" && prev.registration === "manual") {
+  } else if (mode === "oauth" && prev.registration === "manual") {
     // Switching back to dynamic registration: forget the manual client so the
     // bootstrap registers a fresh one.
     next.clientId = null;
@@ -213,12 +213,12 @@ function applyAuth(server, auth) {
 }
 
 /**
- * For `oauth-user` servers, run discovery + dynamic client registration right
+ * For `oauth` servers, run discovery + dynamic client registration right
  * away so the admin sees configuration problems at save time rather than when
- * the first user clicks "Connect". Returns an error message or null.
+ * the first connection attempt. Returns an error message or null.
  */
 async function bootstrapOAuth(server) {
-  if (server.type !== "remote" || server.auth?.mode !== "oauth-user") return null;
+  if (server.type !== "remote" || server.auth?.mode !== "oauth") return null;
   try {
     await ensureOAuthClient(server, { force: true });
     return null;
@@ -287,8 +287,8 @@ const router = new Elysia({ prefix: "/mcp" })
           type,
           url,
           command,
-          // Per-user OAuth servers never use shared headers.
-          headers: auth?.mode === "oauth-user" ? {} : headers,
+          // Shared OAuth servers never use shared headers.
+          headers: auth?.mode === "oauth" ? {} : headers,
           environment,
           baseUrl,
           specFileId,
@@ -362,7 +362,7 @@ const router = new Elysia({ prefix: "/mcp" })
           type,
           url,
           command,
-          headers: auth?.mode === "oauth-user" ? {} : headers,
+          headers: auth?.mode === "oauth" ? {} : headers,
           environment,
           baseUrl,
           specFileId,
@@ -374,7 +374,7 @@ const router = new Elysia({ prefix: "/mcp" })
         // Re-run discovery/registration when the target or mode changed, or
         // when the server has never been bootstrapped.
         if (
-          server.auth.mode === "oauth-user" &&
+          server.auth.mode === "oauth" &&
           (urlChanged || modeChanged || registrationChanged || clientChanged || !server.auth.oauth?.clientId)
         ) {
           const oauthError = await bootstrapOAuth(server);
@@ -383,9 +383,9 @@ const router = new Elysia({ prefix: "/mcp" })
           }
         }
 
-        // Switching away from per-user OAuth invalidates every user grant.
-        if (modeChanged && server.auth.mode !== "oauth-user") {
-          await McpUserCredential.deleteMany({ server: server.name });
+        // Switching away from OAuth invalidates the stored grant.
+        if (modeChanged && server.auth.mode !== "oauth") {
+          await McpCredential.deleteMany({ server: server.name });
         }
 
         await server.save();
@@ -417,7 +417,7 @@ const router = new Elysia({ prefix: "/mcp" })
         if (!server) {
           return status(404, { error: `Server "${params.name}" not found` });
         }
-        await McpUserCredential.deleteMany({ server: params.name });
+        await McpCredential.deleteMany({ server: params.name });
 
         return { success: true };
       } catch (err) {
@@ -505,7 +505,7 @@ const router = new Elysia({ prefix: "/mcp" })
 
   /**
    * Probe a remote MCP URL for OAuth support (used by the admin form before
-   * saving a per-user OAuth server).
+   * saving a shared OAuth server).
    * POST /api/admin/mcp/oauth/discover  Body: { url }
    * Returns the discovered metadata, or 400 when the server does not
    * advertise an OAuth authorization server.

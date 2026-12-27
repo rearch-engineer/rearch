@@ -10,10 +10,6 @@
  *   npx rearch-cli stop               # stop the stack
  *   npx rearch-cli status             # show container status
  *   npx rearch-cli logs [service]     # tail logs
- *
- * Authentication is forced to AUTH_MODE=NONE so users land directly into the
- * application without having to sign up or log in. A guest user with the
- * configured admin email is auto-created on first start.
  */
 
 import { execSync, spawn } from "node:child_process";
@@ -77,7 +73,6 @@ interface Secrets {
   internal_api_secret: string;
   mcp_proxy_secret: string;
   encryption_key: string;
-  admin_email: string;
 }
 
 function ensureStateDir(): void {
@@ -104,8 +99,7 @@ function loadOrCreateSecrets(): Secrets {
         parsed.jwt_secret &&
         parsed.internal_api_secret &&
         parsed.mcp_proxy_secret &&
-        parsed.encryption_key &&
-        parsed.admin_email
+        parsed.encryption_key
       ) {
         return parsed as Secrets;
       }
@@ -119,7 +113,6 @@ function loadOrCreateSecrets(): Secrets {
     internal_api_secret: randomBytes(32).toString("hex"),
     mcp_proxy_secret: randomBytes(32).toString("hex"),
     encryption_key: randomBytes(32).toString("hex"),
-    admin_email: "guest@rearch.local",
   };
 
   writeFileSync(SECRETS_FILE, JSON.stringify(secrets, null, 2), {
@@ -253,30 +246,6 @@ async function waitForBackendHealth(): Promise<boolean> {
     } catch {
       await new Promise((r) => setTimeout(r, 1000));
     }
-  }
-  return false;
-}
-
-// ─── Bootstrap ───────────────────────────────────────────────────────────────
-
-/**
- * Wait for the backend to bootstrap the guest user (it does this on first
- * Mongo connect when AUTH_MODE=NONE and ADMIN_EMAIL is set).
- */
-async function waitForGuestUser(email: string): Promise<boolean> {
-  for (let i = 0; i < 30; i++) {
-    try {
-      const out = execSync(
-        `docker exec ${MONGODB_CONTAINER} mongosh --quiet rearch --eval "db.users.countDocuments({ 'account.email': '${email}' })"`,
-        { stdio: ["ignore", "pipe", "ignore"] },
-      )
-        .toString()
-        .trim();
-      if (out === "1") return true;
-    } catch {
-      /* retry */
-    }
-    await new Promise((r) => setTimeout(r, 500));
   }
   return false;
 }
@@ -464,7 +433,7 @@ async function start(options: StartOptions): Promise<void> {
   }
 
   // 7. Backend (published on apiPort so the SPA can reach it from the host)
-  console.log(chalk.blue("🔄 Starting Backend (AUTH_MODE=NONE)..."));
+  console.log(chalk.blue("🔄 Starting Backend..."));
   const backendOk = await runCommand(
     [
       "docker",
@@ -479,7 +448,7 @@ async function start(options: StartOptions): Promise<void> {
       "--restart",
       "unless-stopped",
       "-p",
-      `${apiPort}:${BACKEND_INTERNAL_PORT}`,
+      `127.0.0.1:${apiPort}:${BACKEND_INTERNAL_PORT}`,
       "-v",
       "/var/run/docker.sock:/var/run/docker.sock",
       "-v",
@@ -491,13 +460,7 @@ async function start(options: StartOptions): Promise<void> {
       "-e",
       `REDIS_URL=redis://${REDIS_CONTAINER}:6379`,
       "-e",
-      "AUTH_MODE=NONE",
-      "-e",
       `JWT_SECRET=${secrets.jwt_secret}`,
-      "-e",
-      "JWT_EXPIRY=24h",
-      "-e",
-      `ADMIN_EMAIL=${secrets.admin_email}`,
       "-e",
       `ENCRYPTION_KEY=${secrets.encryption_key}`,
       "-e",
@@ -531,9 +494,6 @@ async function start(options: StartOptions): Promise<void> {
     );
   }
 
-  // Wait for the guest user to exist (the backend's bootstrap creates it).
-  await waitForGuestUser(secrets.admin_email);
-
   // 8. Frontend
   console.log(chalk.blue("🔄 Starting Frontend..."));
   const frontendOk = await runCommand(
@@ -550,7 +510,7 @@ async function start(options: StartOptions): Promise<void> {
       "--restart",
       "unless-stopped",
       "-p",
-      `${port}:80`,
+      `127.0.0.1:${port}:80`,
       "-e",
       `API_BASE_URL=${apiBaseUrl}`,
       "-e",
@@ -569,9 +529,6 @@ async function start(options: StartOptions): Promise<void> {
     chalk.green(`✅ ReArch is now running at ${chalk.bold(frontendUrl)}`),
   );
   console.log(chalk.gray(`   API:        http://localhost:${apiPort}`));
-  console.log(
-    chalk.gray(`   Auth mode:  NONE (auto-login as ${secrets.admin_email})`),
-  );
   console.log(chalk.gray(`   Data:       ${STATE_DIR}`));
   console.log("");
   console.log(
@@ -662,7 +619,7 @@ const program = new Command();
 
 program
   .name("rearch")
-  .description("Run ReArch with a single command (AUTH_MODE=NONE)")
+  .description("Run ReArch with a single command")
   .version("0.1.0");
 
 program

@@ -1,17 +1,15 @@
 import { Elysia } from "elysia";
 import Agent from "../models/Agent.js";
-import { authPlugin } from "../middleware/auth.js";
 import { AGENT_POPULATE, serializeAgent } from "../utils/agents.js";
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 
 /**
- * User-facing agent routes: what a user can pick when starting a conversation.
+ * Agents available when starting a conversation.
  * Only enabled agents are exposed and connection credentials are never
  * included (AGENT_POPULATE selects names only).
  */
 const router = new Elysia({ prefix: "/api/agents" })
-  .use(authPlugin)
 
   // List enabled agents
   .get("/", async ({ status }) => {

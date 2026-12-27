@@ -7,21 +7,17 @@ import LinearProgress from "@mui/joy/LinearProgress";
 import Skeleton from "@mui/joy/Skeleton";
 import Tooltip from "@mui/joy/Tooltip";
 import Button from "@mui/joy/Button";
-import Box from "@mui/joy/Box";
 import FolderOutlined from "@mui/icons-material/FolderOutlined";
 import DataUsageOutlined from "@mui/icons-material/DataUsageOutlined";
 import AttachMoneyOutlined from "@mui/icons-material/AttachMoneyOutlined";
 import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
 import PublishOutlined from "@mui/icons-material/PublishOutlined";
-import GroupOutlined from "@mui/icons-material/GroupOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import FilesPanel from "../FilesPanel";
 import CommitPushModal from "../CommitPushModal";
-import UserAvatar from "../UserAvatar";
 import { useConversations } from "../../contexts/ConversationsContext";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
 import { usePanels } from "../../contexts/PanelContext";
 import "./SessionSidebar.css";
 
@@ -49,20 +45,16 @@ const SessionSidebar = ({ conversationId }) => {
   const [sessionInfo, setSessionInfo] = useState(null);
   const [containerStatus, setContainerStatus] = useState(null);
   const [changedFiles, setChangedFiles] = useState([]);
-  const [participants, setParticipants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [commitModalOpen, setCommitModalOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
   const [isResizing, setIsResizing] = useState(false);
   const [detailsPopoverOpen, setDetailsPopoverOpen] = useState(false);
-  const [participantsPopoverOpen, setParticipantsPopoverOpen] = useState(false);
   const [activePanel, setActivePanel] = useState(loadActivePanel);
   const detailsPopoverTimeout = useRef(null);
-  const participantsPopoverTimeout = useRef(null);
   const wrapperRef = useRef(null);
   const { socket } = useSocket();
   const { conversations } = useConversations();
-  const { activeWorkspace } = useWorkspaces();
   const { sidebarCollapsed: collapsed, setSidebarCollapsed: setCollapsed } = usePanels();
 
   const conversationEnvStatus = conversations.find(
@@ -102,15 +94,14 @@ const SessionSidebar = ({ conversationId }) => {
     if (!conversationId || conversationId === "new") return;
     try {
       const [info, status] = await Promise.allSettled([
-        api.getSessionInfo(activeWorkspace?._id, conversationId),
-        api.getConversation(activeWorkspace?._id, conversationId),
+        api.getSessionInfo(conversationId),
+        api.getConversation(conversationId),
       ]);
       if (info.status === "fulfilled") setSessionInfo(info.value);
       if (status.status === "fulfilled") {
         setContainerStatus(status.value?.environment);
-        setParticipants(status.value?.participants || []);
         if (status.value?.environment?.status === "running") {
-          const [filesRes] = await Promise.allSettled([api.getGitFiles(activeWorkspace?._id, conversationId)]);
+          const [filesRes] = await Promise.allSettled([api.getGitFiles(conversationId)]);
           setChangedFiles(filesRes.status === "fulfilled" ? (filesRes.value.files || []) : []);
         } else {
           setChangedFiles([]);
@@ -121,7 +112,7 @@ const SessionSidebar = ({ conversationId }) => {
     } finally {
       setLoading(false);
     }
-  }, [conversationId, activeWorkspace]);
+  }, [conversationId]);
 
   useEffect(() => {
     setLoading(true); setSessionInfo(null); setContainerStatus(null); fetchData();
@@ -159,8 +150,6 @@ const SessionSidebar = ({ conversationId }) => {
 
   const openDetailsPopover = () => { clearTimeout(detailsPopoverTimeout.current); setDetailsPopoverOpen(true); };
   const closeDetailsPopover = () => { detailsPopoverTimeout.current = setTimeout(() => setDetailsPopoverOpen(false), 150); };
-  const openParticipantsPopover = () => { clearTimeout(participantsPopoverTimeout.current); setParticipantsPopoverOpen(true); };
-  const closeParticipantsPopover = () => { participantsPopoverTimeout.current = setTimeout(() => setParticipantsPopoverOpen(false), 150); };
 
   if (!conversationId || conversationId === "new") return null;
 
@@ -271,29 +260,6 @@ const SessionSidebar = ({ conversationId }) => {
                 </div>
               </Tooltip>
             )}
-            {participants.length > 0 && (
-              <div className="session-collapsed-participants-wrapper" onMouseEnter={openParticipantsPopover} onMouseLeave={closeParticipantsPopover}>
-                <div className="session-collapsed-icon-btn">
-                  <GroupOutlined sx={{ fontSize: 20, color: "var(--text-tertiary)" }} />
-                </div>
-                {participantsPopoverOpen && (
-                  <div className="session-collapsed-popover" onMouseEnter={openParticipantsPopover} onMouseLeave={closeParticipantsPopover}>
-                    <div className="session-collapsed-popover-header"><span>{t('participants')}</span></div>
-                    <div className="session-collapsed-popover-list">
-                      {participants.map((p) => {
-                        const name = p.profile?.display_name || p.account?.username || p.account?.email || "?";
-                        return (
-                          <div key={p._id} className="session-collapsed-participant-item">
-                            <UserAvatar avatarFileId={p.profile?.avatar_fileId} fallbackName={name} size="sm" sx={{ width: 24, height: 24, fontSize: "0.65rem" }} />
-                            <span>{name}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
           {isRunning && (
@@ -399,24 +365,6 @@ const SessionSidebar = ({ conversationId }) => {
               <Typography level="body-sm" sx={{ fontWeight: 500, wordBreak: "break-word" }}>
                 {sessionInfo ? `$${sessionInfo.cost.total.toFixed(4)}` : loading ? "..." : "$0.0000"}
               </Typography>
-            </div>
-          </div>
-        )}
-
-        {participants.length > 0 && (
-          <div className="session-sidebar-section">
-            <Tooltip title={t('participants')} placement="left"><GroupOutlined sx={{ fontSize: 16, color: "text.tertiary", mt: "2px" }} /></Tooltip>
-            <div className="session-sidebar-section-content">
-              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                {participants.map((p) => {
-                  const name = p.profile?.display_name || p.account?.username || p.account?.email || "?";
-                  return (
-                    <Tooltip key={p._id} title={name} placement="bottom">
-                      <span><UserAvatar avatarFileId={p.profile?.avatar_fileId} fallbackName={name} size="sm" sx={{ width: 24, height: 24, fontSize: "0.65rem" }} /></span>
-                    </Tooltip>
-                  );
-                })}
-              </Box>
             </div>
           </div>
         )}

@@ -4,16 +4,14 @@ import {
   downloadFileStream,
   getFileInfo,
 } from '../utils/gridfs.js';
-import { authPlugin } from '../middleware/auth.js';
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 
 // ============================================================================
-// Private (authenticated) file routes
+// File upload and download
 // ============================================================================
 
-const privateRouter = new Elysia({ prefix: '/api/files' })
-  .use(authPlugin)
+const router = new Elysia({ prefix: '/api/files' })
 
   /**
    * Upload files to GridFS
@@ -82,13 +80,7 @@ const privateRouter = new Elysia({ prefix: '/api/files' })
       console.error('Error serving file:', err);
       return status(500, { error: err.message });
     }
-  });
-
-// ============================================================================
-// Public (unauthenticated) file routes
-// ============================================================================
-
-const publicRouter = new Elysia({ prefix: '/api/files' })
+  })
 
   /**
    * Serve files flagged with metadata.public = true (no auth required)
@@ -129,4 +121,4 @@ const publicRouter = new Elysia({ prefix: '/api/files' })
     }
   });
 
-export { privateRouter, publicRouter };
+export default router;

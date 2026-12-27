@@ -11,9 +11,8 @@ import {
   downloadFileStream,
   getFileInfo,
 } from "../utils/gridfs.js";
-import { authPlugin } from "../middleware/auth.js";
 
-const router = new Elysia({ prefix: "/api/connections" }).use(authPlugin);
+const router = new Elysia({ prefix: "/api/connections" });
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 
@@ -28,7 +27,7 @@ const resourcesQuerySchema = z.object({
 });
 
 // All imported resources (any connection) live under /api/resources
-const resourcesRouter = new Elysia({ prefix: "/api/resources" }).use(authPlugin);
+const resourcesRouter = new Elysia({ prefix: "/api/resources" });
 
 // Get all connections
 router.get("/", async ({ status }) => {

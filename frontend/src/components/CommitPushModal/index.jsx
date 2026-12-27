@@ -3,9 +3,7 @@ import { useTranslation } from "react-i18next";
 import { DiffEditor, loader } from "@monaco-editor/react";
 import { useColorScheme } from "@mui/joy/styles";
 import { api } from "../../api/client";
-import { useAuth } from "../../contexts/AuthContext";
 import { useConversations } from "../../contexts/ConversationsContext";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
 import Modal from "@mui/joy/Modal";
 import ModalDialog from "@mui/joy/ModalDialog";
 import ModalClose from "@mui/joy/ModalClose";
@@ -51,15 +49,14 @@ function slugify(text, maxLen = 60) {
 }
 
 /**
- * Generate a default branch name from conversation title, user name, and current date/time.
+ * Generate a default branch name from conversation title and current date/time.
  */
-function generateBranchName(conversationTitle, userName) {
+function generateBranchName(conversationTitle) {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const dateStr = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
   const convSlug = slugify(conversationTitle || "changes");
-  const userSlug = slugify(userName || "user");
-  return `rearch/${convSlug}-${userSlug}-${dateStr}`;
+  return `rearch/${convSlug}-${dateStr}`;
 }
 
 // Update the diff editor models imperatively to avoid the disposal race condition.
@@ -113,9 +110,7 @@ function updateDiffEditorModels(
 const CommitPushModal = ({ open, onClose, conversationId }) => {
   const { t } = useTranslation('CommitPushModal');
   const { mode, systemMode } = useColorScheme();
-  const { user } = useAuth();
   const { conversations } = useConversations();
-  const { activeWorkspace } = useWorkspaces();
   const monacoTheme =
     (mode === "system" ? systemMode : mode) === "dark" ? "vs-dark" : "vs";
 
@@ -188,7 +183,7 @@ const CommitPushModal = ({ open, onClose, conversationId }) => {
       setLoadingFileDiff(true);
       setFileDiff(null);
       try {
-        const data = await api.getGitFileDiff(activeWorkspace?._id, conversationId, filename);
+        const data = await api.getGitFileDiff(conversationId, filename);
         setFileDiff(data);
       } catch (err) {
         console.error("Error loading file diff:", err);
@@ -197,7 +192,7 @@ const CommitPushModal = ({ open, onClose, conversationId }) => {
         setLoadingFileDiff(false);
       }
     },
-    [conversationId, activeWorkspace],
+    [conversationId],
   );
 
   const handleSelectFile = useCallback(
@@ -228,22 +223,20 @@ const CommitPushModal = ({ open, onClose, conversationId }) => {
     // Generate default branch name
     const convTitle =
       conversations.find((c) => c._id === conversationId)?.title || "";
-    const userName =
-      user?.profile?.display_name || user?.username || user?.email || "";
-    setBranchName(generateBranchName(convTitle, userName));
+    setBranchName(generateBranchName(convTitle));
 
-    // Fetch workspace members in background (for reviewer dropdown)
+    // Fetch repository reviewers in background (for reviewer dropdown)
     setLoadingMembers(true);
     api
-      .getBitbucketMembers(activeWorkspace?._id, conversationId)
+      .getBitbucketMembers(conversationId)
       .then((data) => setMembers(data.members || []))
       .catch(() => setMembers([]))
       .finally(() => setLoadingMembers(false));
 
     try {
       const [diffData, filesData] = await Promise.all([
-        api.getGitDiff(activeWorkspace?._id, conversationId),
-        api.getGitFiles(activeWorkspace?._id, conversationId),
+        api.getGitDiff(conversationId),
+        api.getGitFiles(conversationId),
       ]);
 
       const fileList = filesData.files || [];
@@ -276,7 +269,7 @@ const CommitPushModal = ({ open, onClose, conversationId }) => {
       setStep(STEP.ERROR);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, open, conversations, user]);
+  }, [conversationId, open, conversations]);
 
   useEffect(() => {
     if (open) {
@@ -319,14 +312,14 @@ const CommitPushModal = ({ open, onClose, conversationId }) => {
     setError(null);
 
     try {
-      await api.commitAndPush(activeWorkspace?._id, conversationId, {
+      await api.commitAndPush(conversationId, {
         branchName: branchName.trim(),
         commitMessage: commitMessage.trim(),
       });
 
       setStep(STEP.CREATING_PR);
       try {
-        const pr = await api.createPullRequest(activeWorkspace?._id, conversationId, {
+        const pr = await api.createPullRequest(conversationId, {
           title: commitMessage.trim().split("\n")[0],
           description: `## Changes\n\nCommitted from ReArch conversation.\n\n### Commit message\n${commitMessage.trim()}`,
           sourceBranch: branchName.trim(),

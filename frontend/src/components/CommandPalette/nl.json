@@ -15,10 +15,5 @@
   "newConversation": "Nieuw gesprek",
   "switchModel": "Model wisselen",
   "documentation": "Documentatie",
-  "website": "Website",
-  "logout": "Uitloggen",
-  "switchWorkspace": "Werkruimte wisselen",
-  "createWorkspace": "Werkruimte aanmaken",
-  "inviteMembers": "Leden uitnodigen",
-  "workspaces": "Werkruimten"
+  "website": "Website"
 }

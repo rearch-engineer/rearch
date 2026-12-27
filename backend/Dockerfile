@@ -15,6 +15,7 @@ COPY . .
 # Create data directory
 RUN mkdir -p /app/data
 
+ENV BACKEND_HOST=0.0.0.0
 EXPOSE 5000
 
 CMD ["bun", "run", "server.js"]

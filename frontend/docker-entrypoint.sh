@@ -7,9 +7,6 @@ cat > /usr/share/nginx/html/config.js <<EOF
 window.__RUNTIME_CONFIG__ = {
   API_BASE_URL: "${API_BASE_URL:-/api}",
   SOCKET_URL: "${SOCKET_URL:-}",
-  KEYCLOAK_URL: "${KEYCLOAK_URL:-}",
-  KEYCLOAK_REALM: "${KEYCLOAK_REALM:-}",
-  KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID:-}",
 };
 EOF
 

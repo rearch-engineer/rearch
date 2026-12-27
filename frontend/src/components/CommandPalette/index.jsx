@@ -1,3 +1,4 @@
+import { conversationPath } from "../../utils/conversationPath";
 import React, {
   useState,
   useEffect,
@@ -16,16 +17,11 @@ import SearchIcon from "@mui/icons-material/Search";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import CodeIcon from "@mui/icons-material/Code";
-import LogoutIcon from "@mui/icons-material/Logout";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import LanguageIcon from "@mui/icons-material/Language";
 import TuneIcon from "@mui/icons-material/Tune";
-import WorkspacesIcon from "@mui/icons-material/Workspaces";
-import PersonAddIcon from "@mui/icons-material/PersonAdd";
-import { useAuth } from "../../contexts/AuthContext";
 import { useConversations } from "../../contexts/ConversationsContext";
 import { api } from "../../api/client";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
 import "./CommandPalette.css";
 
 const STORAGE_KEY_MODEL = "chat_selectedModel";
@@ -78,9 +74,7 @@ const CommandPalette = () => {
   const { t } = useTranslation('CommandPalette');
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout } = useAuth();
   const { conversations, markRead } = useConversations();
-  const { workspaces, activeWorkspace, setActiveWorkspace, navigateToConversation, conversationPath } = useWorkspaces();
 
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -91,7 +85,7 @@ const CommandPalette = () => {
   const [loadingAgents, setLoadingAgents] = useState(false);
 
   // Model sub-view state
-  const [view, setView] = useState("main"); // 'main' | 'models' | 'workspaces'
+  const [view, setView] = useState("main"); // 'main' | 'models'
   const [modelOptions, setModelOptions] = useState([]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [currentModel, setCurrentModel] = useState(null);
@@ -138,7 +132,7 @@ const CommandPalette = () => {
     }
 
     try {
-      const providerData = await api.getProviders(activeWorkspace?._id, currentConversationId);
+      const providerData = await api.getProviders(currentConversationId);
       const connectedProviders = providerData.connected || [];
       const options = [];
 
@@ -214,28 +208,6 @@ const CommandPalette = () => {
         }));
     }
 
-    if (view === "workspaces") {
-      return workspaces
-        .map((ws) => {
-          const bestScore = fuzzyScore(ws.name, query);
-          return { ws, score: bestScore };
-        })
-        .filter((s) => s.score >= 0)
-        .sort((a, b) => b.score - a.score)
-        .map(({ ws }) => ({
-          type: "item",
-          category: "workspace",
-          label: ws.name,
-          icon: "workspace",
-          id: ws._id,
-          isActive: activeWorkspace && activeWorkspace._id === ws._id,
-          action: () => {
-            setActiveWorkspace(ws);
-            navigate(`/workspaces/${ws._id}/conversations/new`);
-          },
-        }));
-    }
-
     // ── Main view: Agents ───────────────────────────────────────────────
 
     const agentItems = rearchAgents
@@ -264,7 +236,7 @@ const CommandPalette = () => {
           } catch {
             // ignore
           }
-          navigateToConversation("new");
+          navigate(conversationPath("new"));
           // Dispatch event so ChatInterface picks it up immediately
           window.dispatchEvent(new CustomEvent("agent-preselected"));
         },
@@ -299,7 +271,7 @@ const CommandPalette = () => {
         id: conv._id,
         action: () => {
           markRead(conv._id);
-          navigateToConversation(conv._id);
+          navigate(conversationPath(conv._id));
         },
       }));
 
@@ -315,7 +287,7 @@ const CommandPalette = () => {
         label: t('newConversation'),
         synonyms: ["new chat", "create conversation", "start"],
         icon: "add",
-        action: () => navigateToConversation("new"),
+        action: () => navigate(conversationPath("new")),
       },
     ];
 
@@ -325,40 +297,6 @@ const CommandPalette = () => {
         synonyms: ["change model", "select model", "pick model"],
         icon: "tune",
         action: () => openModelsView(),
-      });
-    }
-
-    // Workspace actions
-    if (workspaces.length > 1) {
-      actions.push({
-        label: t('switchWorkspace'),
-        synonyms: ["change workspace", "select workspace", "pick workspace"],
-        icon: "workspace",
-        action: () => {
-          setView("workspaces");
-          setSearchQuery("");
-          setSelectedIndex(0);
-        },
-      });
-    }
-
-    actions.push({
-      label: t('createWorkspace'),
-      synonyms: ["new workspace", "add workspace"],
-      icon: "add",
-      action: () => {
-        window.dispatchEvent(new CustomEvent("open-create-workspace-modal"));
-      },
-    });
-
-    if (!activeWorkspace?.isPersonal) {
-      actions.push({
-        label: t('inviteMembers'),
-        synonyms: ["add members", "invite people", "invite users", "share workspace"],
-        icon: "personAdd",
-        action: () => {
-          window.dispatchEvent(new CustomEvent("open-invite-modal"));
-        },
       });
     }
 
@@ -384,15 +322,6 @@ const CommandPalette = () => {
             "_blank",
             "noopener,noreferrer",
           ),
-      },
-      {
-        label: t('logout'),
-        synonyms: ["sign out", "log out", "exit"],
-        icon: "logout",
-        action: () => {
-          logout();
-          navigate("/login", { replace: true });
-        },
       },
     );
 
@@ -428,15 +357,9 @@ const CommandPalette = () => {
     modelOptions,
     currentModel,
     isOnActiveConversation,
-    workspaces,
-    activeWorkspace,
-    setActiveWorkspace,
     navigate,
     markRead,
-    logout,
     openModelsView,
-    navigateToConversation,
-    conversationPath,
   ]);
 
   // Only selectable items (skip section headers)
@@ -562,7 +485,7 @@ const CommandPalette = () => {
         if (item?.action) {
           item.action();
           // Don't close if entering a sub-view
-          if (item.label !== t('switchModel') && item.label !== t('switchWorkspace')) {
+          if (item.label !== t('switchModel')) {
             close();
           }
         }
@@ -590,12 +513,6 @@ const CommandPalette = () => {
         return <DescriptionOutlinedIcon {...iconProps} />;
       case "web":
         return <LanguageIcon {...iconProps} />;
-      case "logout":
-        return <LogoutIcon {...iconProps} />;
-      case "workspace":
-        return <WorkspacesIcon {...iconProps} />;
-      case "personAdd":
-        return <PersonAddIcon {...iconProps} />;
       default:
         return null;
     }
@@ -652,7 +569,7 @@ const CommandPalette = () => {
         </div>
 
         {/* View title for sub-views */}
-        {(view === "models" || view === "workspaces") && (
+        {view === "models" && (
           <div style={{ padding: "12px 20px 0" }}>
             <Typography
               level="body-xs"
@@ -745,7 +662,7 @@ const CommandPalette = () => {
                 className={`command-palette-item${currentSelectableIdx === selectedIndex ? " selected" : ""}`}
                 onClick={() => {
                   item.action();
-                  if (item.label !== t('switchModel') && item.label !== t('switchWorkspace')) close();
+                  if (item.label !== t('switchModel')) close();
                 }}
                 onMouseEnter={() => setSelectedIndex(currentSelectableIdx)}
               >

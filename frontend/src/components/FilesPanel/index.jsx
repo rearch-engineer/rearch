@@ -11,7 +11,6 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import RefreshOutlined from "@mui/icons-material/RefreshOutlined";
 import { api } from "../../api/client";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
 import { usePanels } from "../../contexts/PanelContext";
 import "./FilesPanel.css";
 
@@ -41,9 +40,7 @@ function saveExpanded(id, expanded) {
  */
 const FilesPanel = ({ conversationId, active = true }) => {
   const { t } = useTranslation("FilesPanel");
-  const { activeWorkspace } = useWorkspaces();
   const { addTab, getOpenPanels } = usePanels();
-  const workspaceId = activeWorkspace?._id;
 
   // path -> { entries, loading, error }
   const [dirs, setDirs] = useState({});
@@ -62,13 +59,13 @@ const FilesPanel = ({ conversationId, active = true }) => {
   }, [conversationId, expanded]);
 
   const loadDir = useCallback(async (path) => {
-    if (!workspaceId || !conversationId) return;
+    if (!conversationId) return;
     setDirs((prev) => ({
       ...prev,
       [path]: { ...(prev[path] || {}), loading: !prev[path]?.entries },
     }));
     try {
-      const res = await api.listFiles(workspaceId, conversationId, path);
+      const res = await api.listFiles(conversationId, path);
       setDirs((prev) => ({
         ...prev,
         [path]: { entries: res.entries || [], loading: false, error: null },
@@ -80,7 +77,7 @@ const FilesPanel = ({ conversationId, active = true }) => {
         [path]: { ...(prev[path] || {}), loading: false, error: message },
       }));
     }
-  }, [workspaceId, conversationId]);
+  }, [conversationId]);
 
   /** Reload the root and every expanded folder. */
   const refreshAll = useCallback(async () => {

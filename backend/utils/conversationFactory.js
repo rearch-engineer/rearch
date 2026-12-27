@@ -5,9 +5,7 @@ import { createConversation } from "../tools/conversation/create.js";
 import { ensureAgentForResource, isRepositoryResource } from "./agents.js";
 
 /**
- * Shared logic to create a conversation for an agent. Used by the public API,
- * the workspace API and the internal (MCP proxy) API so that the three stay
- * consistent.
+ * Shared logic to create a conversation for an agent. Used by the app and MCP proxy.
  */
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
@@ -117,26 +115,21 @@ export async function findEnabledAgentByName(name) {
  */
 export async function startConversationForAgent({
   agent,
-  userId,
-  workspaceId = null,
   title = "New Conversation",
   initialPrompt = null,
 }) {
   let repositoryDoc = null;
   if (agent.repository) {
     repositoryDoc = await Resource.findById(agent.repository).select(
-      "resource",
+      "connection",
     );
   }
 
   const conversation = new Conversation({
     title: title || "New Conversation",
-    createdBy: userId,
-    participants: [userId],
     agent: agent._id,
     resource: repositoryDoc?._id || null,
     connection: repositoryDoc?.connection || null,
-    workspace: workspaceId,
     ...(initialPrompt ? { initialPrompt } : {}),
   });
   await conversation.save();

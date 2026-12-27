@@ -1,7 +1,4 @@
-import config from "../config";
-import { isTauri } from "../config";
-
-const TOKEN_KEY = "auth_token";
+import config, { isTauri } from "../config";
 
 /**
  * Derive the WebSocket URL from the API base URL.
@@ -88,15 +85,9 @@ class JsonWebSocket {
 
   // ── Internal ────────────────────────────────────────────────────────
 
-  _getToken() {
-    // Prefer app JWT (e.g. from Keycloak token exchange), fall back to auth_token
-    return localStorage.getItem("app_jwt") || localStorage.getItem(TOKEN_KEY);
-  }
-
   _open() {
     console.log("[WS] _open called, isTauri:", isTauri, "__TAURI_INTERNALS__" in window);
     console.log("[WS] config.SOCKET_URL:", config.SOCKET_URL, "config.API_BASE_URL:", config.API_BASE_URL);
-    console.log("[WS] token present:", !!this._getToken());
     console.log("[WS] wsUrl would be:", getWsUrl());
     if (isTauri) {
       this._openTauri();
@@ -108,13 +99,7 @@ class JsonWebSocket {
   // ── Tauri path: WebSocket via Rust IPC ──────────────────────────────
 
   async _openTauri() {
-    const token = this._getToken();
-    if (!token) {
-      console.warn("WebSocket: no auth token available, deferring connection");
-      return;
-    }
-
-    const url = `${getWsUrl()}?token=${encodeURIComponent(token)}`;
+    const url = getWsUrl();
     console.log("WebSocket (Tauri): connecting to", url);
 
     try {
@@ -191,13 +176,7 @@ class JsonWebSocket {
       }
     }
 
-    const token = this._getToken();
-    if (!token) {
-      console.warn("WebSocket: no auth token available, deferring connection");
-      return;
-    }
-
-    const url = `${getWsUrl()}?token=${encodeURIComponent(token)}`;
+    const url = getWsUrl();
 
     try {
       this._ws = new WebSocket(url);

@@ -368,26 +368,6 @@
   flex-shrink: 0;
 }
 
-/* ── Participants popover (collapsed) ─────────────────────── */
-
-.session-collapsed-participants-wrapper {
-  position: relative;
-}
-
-.session-collapsed-participant-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
-.session-collapsed-participant-item:hover {
-  background-color: var(--bg-hover);
-}
-
 /* ── Skeleton loader (container starting) ── */
 
 .session-sidebar-skeleton {

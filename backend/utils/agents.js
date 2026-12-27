@@ -211,6 +211,7 @@ export async function resolveAgentRuntime(agent) {
  */
 export function serializeAgent(agentDoc) {
   const agent = agentDoc.toObject ? agentDoc.toObject() : { ...agentDoc };
+  delete agent.workspace;
   const repo = agent.repository;
   if (repo && typeof repo === "object" && repo._id) {
     agent.repository = repo._id;

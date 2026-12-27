@@ -40,7 +40,7 @@ export default function McpServersManualPage() {
   });
   const [auth, setAuth] = useState({
     ...DEFAULT_AUTH,
-    mode: prefill.authMode === 'oauth-user' ? 'oauth-user' : 'shared',
+    mode: prefill.authMode === 'oauth' ? 'oauth' : 'shared',
     registration: prefill.oauthRegistration === 'manual' ? 'manual' : 'dynamic',
     scopes: prefill.oauthScopes || '',
   });
@@ -75,11 +75,11 @@ export default function McpServersManualPage() {
     if (formData.type === 'remote') {
       payload.url = formData.url;
       payload.auth = buildAuthPayload(auth);
-      if (payload.auth.mode === 'oauth-user' && payload.auth.oauth.registration === 'manual' && !payload.auth.oauth.clientId) {
+      if (payload.auth.mode === 'oauth' && payload.auth.oauth.registration === 'manual' && !payload.auth.oauth.clientId) {
         toast.error(t("mcpAuth.clientIdRequired"));
         return;
       }
-      if (headers && auth.mode !== 'oauth-user') payload.headers = headers;
+      if (headers && auth.mode !== 'oauth') payload.headers = headers;
     } else {
       payload.command = formData.command.split('\n').map((s) => s.trim()).filter(Boolean);
       if (environment) payload.environment = environment;
@@ -190,7 +190,7 @@ export default function McpServersManualPage() {
               <McpAuthFields auth={auth} onChange={setAuth} url={formData.url} />
             )}
 
-            {formData.type === 'remote' && auth.mode !== 'oauth-user' && (
+            {formData.type === 'remote' && auth.mode !== 'oauth' && (
               <FormControl>
                 <FormLabel sx={{ color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.8rem' }}>
                   {t("mcpManual.headersJson")}

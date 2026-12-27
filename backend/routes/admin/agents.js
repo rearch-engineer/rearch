@@ -20,7 +20,6 @@ const agentBodySchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(2000).optional().default(""),
   enabled: z.boolean().optional().default(false),
-  workspace: objectId.nullable().optional().default(null),
   repository: objectId.nullable().optional().default(null),
   resources: z.array(objectId).optional().default([]),
   template: z.enum(AGENT_TEMPLATES).optional().default(""),

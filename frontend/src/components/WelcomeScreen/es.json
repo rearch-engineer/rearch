@@ -1,5 +1,4 @@
 {
-  "headingWithName": "¿Qué hay sobre {{name}}, {{firstName}}?",
   "headingWithoutName": "¿Qué hay sobre {{name}}?",
   "thisAgent": "este agente"
 }

@@ -1,13 +1,10 @@
 /**
  * Signed identity token handed to each conversation container.
  *
- * The container sends it to the MCP proxy as `X-MCP-Identity`. Because it is
- * HMAC-signed with a secret shared only between the backend and the proxy,
- * a container cannot impersonate another user by editing the header — which
- * matters once per-user credentials are involved.
+ * The container sends it to the MCP proxy as `X-MCP-Identity`.
  *
  * Format: `<base64url(json payload)>.<base64url(hmac-sha256)>`
- * Payload: `{ v: 1, userId, conversationId, iat }`
+ * Payload: `{ v: 1, conversationId, iat }`
  *
  * The verifying counterpart lives in mcp-proxy/src/identity.js; keep both in
  * sync.
@@ -32,10 +29,9 @@ function fromB64url(str) {
   return Buffer.from(str.replace(/-/g, "+").replace(/_/g, "/") + pad, "base64");
 }
 
-export function signMcpIdentity({ userId, conversationId }, secret = signingSecret()) {
+export function signMcpIdentity({ conversationId }, secret = signingSecret()) {
   const payload = JSON.stringify({
     v: 1,
-    userId: String(userId),
     conversationId: String(conversationId),
     iat: Math.floor(Date.now() / 1000),
   });
@@ -44,7 +40,7 @@ export function signMcpIdentity({ userId, conversationId }, secret = signingSecr
   return `${encoded}.${b64url(sig)}`;
 }
 
-/** @returns {{ userId: string, conversationId: string, iat: number } | null} */
+/** @returns {{ conversationId: string, iat: number } | null} */
 export function verifyMcpIdentity(token, secret = signingSecret()) {
   if (!token || typeof token !== "string") return null;
   const [encoded, sig] = token.split(".");
@@ -56,7 +52,7 @@ export function verifyMcpIdentity(token, secret = signingSecret()) {
   }
   try {
     const payload = JSON.parse(fromB64url(encoded).toString("utf8"));
-    if (payload.v !== 1 || !payload.userId || !payload.conversationId) return null;
+    if (payload.v !== 1 || !payload.conversationId) return null;
     return payload;
   } catch {
     return null;

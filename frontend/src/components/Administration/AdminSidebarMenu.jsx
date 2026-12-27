@@ -3,10 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useLocation } from "react-router-dom";
 import Badge from "@mui/joy/Badge";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import ArticleIcon from "@mui/icons-material/Article";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import PeopleIcon from "@mui/icons-material/People";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import BuildIcon from "@mui/icons-material/Build";
 import CleaningServicesIcon from "@mui/icons-material/CleaningServices";
@@ -15,7 +13,6 @@ import LightbulbIcon from "@mui/icons-material/Lightbulb";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
 import StorageIcon from "@mui/icons-material/Storage";
 import WorkIcon from "@mui/icons-material/Work";
-import WorkspacesIcon from "@mui/icons-material/Workspaces";
 import { useJobs } from "../../contexts/JobsContext";
 
 const AdminSidebarMenu = () => {
@@ -28,9 +25,6 @@ const AdminSidebarMenu = () => {
     {
       label: t("sidebar.groupReArch"),
       items: [
-        { label: t("sidebar.general"), path: "/administration/general", icon: <SettingsOutlined /> },
-        { label: t("sidebar.users"), path: "/administration/users", icon: <PeopleIcon /> },
-        { label: t("sidebar.workspaces"), path: "/administration/workspaces", icon: <WorkspacesIcon /> },
         { label: t("sidebar.usage"), path: "/administration/usage", icon: <BarChartIcon /> },
         { label: t("sidebar.jobs"), path: "/administration/jobs", icon: <WorkIcon />, badge: activeCount },
       ],

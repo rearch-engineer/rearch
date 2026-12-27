@@ -7,12 +7,8 @@
  * Tools are exposed with a server-name prefix so that downstream consumers can
  * address them unambiguously:  `<serverName>_<toolName>`
  *
- * Servers configured with `auth.mode === "oauth-user"` are special: there is
- * no shared connection. Instead, one upstream client is opened lazily per
- * (server, user) pair using that user's own OAuth access token, which the
- * backend hands out through its internal API. Users who have not connected
- * the integration see a single `<serverName>_connect` placeholder tool whose
- * description tells the agent how to get them connected.
+ * OAuth clients are opened on demand with the instance's access token.
+ * Until connected, servers expose a single connect tool.
  */
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -20,18 +16,17 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildOpenApiTools, callOpenApiTool } from './openapi-tools.js';
 import {
-  getUserAccessToken,
-  invalidateUserToken,
-  clearTokenCacheForServer,
+  getAccessToken,
+  invalidateToken,
   connectInstruction,
   NotConnectedError,
-} from './user-credentials.js';
+} from './credentials.js';
 
 const CONNECT_TIMEOUT_MS = 30_000;
-// Per-user upstream connections are closed after this much inactivity.
-const USER_CLIENT_IDLE_MS = 15 * 60_000;
-// Per-user tool lists are cached this long before re-fetching upstream.
-const USER_TOOLS_TTL_MS = 60_000;
+// OAuth upstream connections are closed after this much inactivity.
+const OAUTH_CLIENT_IDLE_MS = 15 * 60_000;
+// OAuth tool lists are cached this long before re-fetching upstream.
+const OAUTH_TOOLS_TTL_MS = 60_000;
 const CONNECT_TOOL_SUFFIX = 'connect';
 
 // ---------------------------------------------------------------------------
@@ -58,8 +53,8 @@ function isUnauthorizedError(err) {
   return /\b401\b|unauthori[sz]ed|invalid[_ ]token/i.test(msg);
 }
 
-function isOAuthUser(cfg) {
-  return cfg?.auth?.mode === 'oauth-user';
+function isOAuth(cfg) {
+  return ['oauth', 'oauth-user'].includes(cfg?.auth?.mode);
 }
 
 function connectPlaceholderTool(serverName, reason) {
@@ -88,16 +83,16 @@ export class UpstreamManager {
   #currentConfigs = new Map();
 
   /**
-   * Per-user upstream clients for oauth-user servers.
-   * key: `${serverName}:${userId}`
+   * OAuth upstream clients for oauth servers.
+   * key: serverName
    * @type {Map<string, { client: Client, transport: object, tools: Array, toolsFetchedAt: number, lastUsed: number, accessToken: string }>}
    */
-  #userClients = new Map();
+  #oauthClients = new Map();
 
   #sweepTimer = null;
 
   constructor() {
-    this.#sweepTimer = setInterval(() => this.#sweepIdleUserClients(), 60_000);
+    this.#sweepTimer = setInterval(() => this.#sweepIdleOAuthClients(), 60_000);
     // Don't keep the process alive just for the sweeper.
     if (typeof this.#sweepTimer.unref === 'function') this.#sweepTimer.unref();
   }
@@ -172,12 +167,12 @@ export class UpstreamManager {
       return;
     }
 
-    // Per-user OAuth servers have no shared connection: clients are opened on
-    // demand per user (see #getUserClient). Mark as ready.
-    if (isOAuthUser(cfg)) {
-      entry.kind = 'oauth-user';
+    // OAuth servers have no shared connection: clients are opened on
+    // demand (see #getOAuthClient). Mark as ready.
+    if (isOAuth(cfg)) {
+      entry.kind = 'oauth';
       entry.status = 'connected';
-      console.log(`[upstream] Registered per-user OAuth server ${name} (${cfg.url})`);
+      console.log(`[upstream] Registered OAuth server ${name} (${cfg.url})`);
       return;
     }
 
@@ -188,7 +183,6 @@ export class UpstreamManager {
       entry.transport = transport;
       entry.client = client;
 
-      // Connect with timeout
       await Promise.race([
         client.connect(transport),
         new Promise((_, reject) =>
@@ -254,23 +248,20 @@ export class UpstreamManager {
       console.warn(`[upstream] Error closing transport for ${name}:`, err.message);
     }
 
-    // Drop every per-user client of this server too.
-    for (const key of [...this.#userClients.keys()]) {
-      if (key.startsWith(`${name}:`)) await this.#closeUserClient(key);
-    }
-    clearTokenCacheForServer(name);
+    await this.#closeOAuthClient(name);
+    invalidateToken(name);
 
     this.#upstreams.delete(name);
   }
 
   // -------------------------------------------------------------------------
-  // Per-user clients (oauth-user servers)
+  // OAuth clients (oauth servers)
   // -------------------------------------------------------------------------
 
-  async #closeUserClient(key) {
-    const uc = this.#userClients.get(key);
+  async #closeOAuthClient(key) {
+    const uc = this.#oauthClients.get(key);
     if (!uc) return;
-    this.#userClients.delete(key);
+    this.#oauthClients.delete(key);
     try {
       await uc.client.close();
     } catch {
@@ -283,36 +274,36 @@ export class UpstreamManager {
     }
   }
 
-  async #sweepIdleUserClients() {
-    const cutoff = Date.now() - USER_CLIENT_IDLE_MS;
-    for (const [key, uc] of this.#userClients) {
+  async #sweepIdleOAuthClients() {
+    const cutoff = Date.now() - OAUTH_CLIENT_IDLE_MS;
+    for (const [key, uc] of this.#oauthClients) {
       if (uc.lastUsed < cutoff) {
-        console.log(`[upstream] Closing idle per-user client ${key}`);
-        await this.#closeUserClient(key);
+        console.log(`[upstream] Closing idle OAuth client ${key}`);
+        await this.#closeOAuthClient(key);
       }
     }
   }
 
   /**
-   * Get (or open) the upstream client for a user on an oauth-user server.
+   * Get (or open) the upstream client for an OAuth server.
    *
-   * @throws {NotConnectedError} when the user has no usable credential
+   * @throws {NotConnectedError} when there is no usable credential
    */
-  async #getUserClient(name, entry, userId, { forceRefresh = false } = {}) {
-    const key = `${name}:${userId}`;
-    const token = await getUserAccessToken(userId, name, { forceRefresh });
+  async #getOAuthClient(name, entry, { forceRefresh = false } = {}) {
+    const key = name;
+    const token = await getAccessToken(name, { forceRefresh });
 
-    const existing = this.#userClients.get(key);
+    const existing = this.#oauthClients.get(key);
     if (existing && existing.accessToken === token.accessToken) {
       existing.lastUsed = Date.now();
       return existing;
     }
-    if (existing) await this.#closeUserClient(key);
+    if (existing) await this.#closeOAuthClient(key);
 
     const transport = this.#createTransport(name, entry.cfg, {
       Authorization: `${token.tokenType || 'Bearer'} ${token.accessToken}`,
     });
-    const client = new Client({ name: `rearch-proxy/${name}/${userId}`, version: '1.0.0' });
+    const client = new Client({ name: `rearch-proxy/${name}`, version: '1.0.0' });
 
     await Promise.race([
       client.connect(transport),
@@ -329,32 +320,32 @@ export class UpstreamManager {
       lastUsed: Date.now(),
       accessToken: token.accessToken,
     };
-    this.#userClients.set(key, uc);
-    console.log(`[upstream] Opened per-user client ${key}`);
+    this.#oauthClients.set(key, uc);
+    console.log(`[upstream] Opened OAuth client ${key}`);
     return uc;
   }
 
   /**
-   * Run `fn(client)` for a user on an oauth-user server, retrying once with a
+   * Run `fn(client)` for an OAuth server, retrying once with a
    * freshly refreshed token when the upstream answers 401.
    */
-  async #withUserClient(name, entry, userId, fn) {
-    let uc = await this.#getUserClient(name, entry, userId);
+  async #withOAuthClient(name, entry, fn) {
+    let uc = await this.#getOAuthClient(name, entry);
     try {
       return await fn(uc);
     } catch (err) {
       if (!isUnauthorizedError(err)) throw err;
-      console.warn(`[upstream] ${name}: token rejected for user ${userId}, refreshing once`);
-      await this.#closeUserClient(`${name}:${userId}`);
-      invalidateUserToken(userId, name);
-      uc = await this.#getUserClient(name, entry, userId, { forceRefresh: true });
+      console.warn(`[upstream] ${name}: token rejected, refreshing once`);
+      await this.#closeOAuthClient(name);
+      invalidateToken(name);
+      uc = await this.#getOAuthClient(name, entry, { forceRefresh: true });
       return await fn(uc);
     }
   }
 
-  async #userTools(name, entry, userId) {
-    return this.#withUserClient(name, entry, userId, async (uc) => {
-      if (Date.now() - uc.toolsFetchedAt > USER_TOOLS_TTL_MS) {
+  async #oauthTools(name, entry) {
+    return this.#withOAuthClient(name, entry, async (uc) => {
+      if (Date.now() - uc.toolsFetchedAt > OAUTH_TOOLS_TTL_MS) {
         const { tools } = await uc.client.listTools();
         uc.tools = tools || [];
         uc.toolsFetchedAt = Date.now();
@@ -371,8 +362,8 @@ export class UpstreamManager {
     if (this.#sweepTimer) clearInterval(this.#sweepTimer);
     const names = [...this.#upstreams.keys()];
     await Promise.allSettled(names.map((n) => this.#disconnect(n)));
-    const keys = [...this.#userClients.keys()];
-    await Promise.allSettled(keys.map((k) => this.#closeUserClient(k)));
+    const keys = [...this.#oauthClients.keys()];
+    await Promise.allSettled(keys.map((k) => this.#closeOAuthClient(k)));
     this.#currentConfigs.clear();
   }
 
@@ -381,7 +372,7 @@ export class UpstreamManager {
   // -------------------------------------------------------------------------
 
   /**
-   * @param {{ userId: string } | null} [identity] verified caller identity
+   * @param {{ conversationId: string } | null} [identity] verified caller identity
    */
   async getTools(identity = null) {
     const tools = [];
@@ -389,30 +380,30 @@ export class UpstreamManager {
     for (const [name, entry] of this.#upstreams) {
       if (entry.status !== 'connected') continue;
 
-      if (entry.kind === 'oauth-user') {
-        let userTools = null;
+      if (entry.kind === 'oauth') {
+        let oauthTools = null;
         let reason = null;
-        if (!identity?.userId) {
-          reason = 'The calling container did not present a verified user identity.';
+        if (!identity?.conversationId) {
+          reason = 'The calling container did not present a verified conversation identity.';
         } else {
           try {
-            userTools = await this.#userTools(name, entry, identity.userId);
+            oauthTools = await this.#oauthTools(name, entry);
           } catch (err) {
             if (err instanceof NotConnectedError) {
               reason = err.message;
             } else {
-              console.warn(`[upstream] Failed to list tools for ${name} (user ${identity.userId}):`, err.message);
+              console.warn(`[upstream] Failed to list tools for ${name}:`, err.message);
               reason = `The integration is connected but currently unreachable: ${err.message}`;
             }
           }
         }
 
-        if (!userTools) {
+        if (!oauthTools) {
           tools.push(connectPlaceholderTool(name, reason));
           continue;
         }
 
-        for (const tool of userTools) {
+        for (const tool of oauthTools) {
           tools.push({
             name: prefixTool(name, tool.name),
             description: tool.description ? `[${name}] ${tool.description}` : `Tool from ${name}`,
@@ -455,7 +446,7 @@ export class UpstreamManager {
   /**
    * @param {string} prefixedName
    * @param {object} args
-   * @param {{ userId: string } | null} [identity] verified caller identity
+   * @param {{ conversationId: string } | null} [identity] verified caller identity
    */
   async callTool(prefixedName, args, identity = null) {
     // Try exact prefix match first
@@ -486,7 +477,7 @@ export class UpstreamManager {
 
   /**
    * Invoke a single (unprefixed) tool on a connected upstream entry, routing
-   * OpenAPI servers to the local HTTP executor, per-user OAuth servers to the
+   * OpenAPI servers to the local HTTP executor, OAuth servers to the
    * caller's own client, and everything else to the shared MCP client.
    */
   async #invoke(name, entry, toolName, args, identity) {
@@ -498,25 +489,25 @@ export class UpstreamManager {
       return await callOpenApiTool(entry.cfg, tool._operation, args);
     }
 
-    if (entry.kind === 'oauth-user') {
-      if (!identity?.userId) {
+    if (entry.kind === 'oauth') {
+      if (!identity?.conversationId) {
         return errorResult(
-          connectInstruction(name, 'The calling container did not present a verified user identity.'),
+          connectInstruction(name, 'The calling container did not present a verified conversation identity.'),
         );
       }
       if (toolName === CONNECT_TOOL_SUFFIX) {
-        // Placeholder: report the current state for this user.
+        // Placeholder: report the current state.
         try {
-          await getUserAccessToken(identity.userId, name);
+          await getAccessToken(name);
           return {
-            content: [{ type: 'text', text: `"${name}" is connected for this user. Call tools/list again to see its tools.` }],
+            content: [{ type: 'text', text: `"${name}" is connected. Call tools/list again to see its tools.` }],
           };
         } catch (err) {
           return errorResult(err instanceof NotConnectedError ? connectInstruction(name, err.message) : err.message);
         }
       }
       try {
-        return await this.#withUserClient(name, entry, identity.userId, (uc) =>
+        return await this.#withOAuthClient(name, entry, (uc) =>
           uc.client.callTool({ name: toolName, arguments: args }),
         );
       } catch (err) {
@@ -542,12 +533,8 @@ export class UpstreamManager {
         toolCount: entry.tools.length,
         ...(entry.error && { error: entry.error }),
       };
-      if (entry.kind === 'oauth-user') {
-        let activeUsers = 0;
-        for (const key of this.#userClients.keys()) {
-          if (key.startsWith(`${name}:`)) activeUsers += 1;
-        }
-        statuses[name] = { ...base, authMode: 'oauth-user', activeUsers };
+      if (entry.kind === 'oauth') {
+        statuses[name] = { ...base, authMode: 'oauth', connected: this.#oauthClients.has(name) };
       } else {
         statuses[name] = base;
       }

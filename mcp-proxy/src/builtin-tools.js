@@ -54,16 +54,6 @@ const agentSchema = new mongoose.Schema(
 
 const Agent = mongoose.models.Agent || mongoose.model('Agent', agentSchema);
 
-const conversationSchema = new mongoose.Schema(
-  {
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  },
-  { timestamps: true, strict: false },
-);
-
-const Conversation =
-  mongoose.models.Conversation || mongoose.model('Conversation', conversationSchema);
-
 // Connection: provider credentials (Bitbucket workspace, GitHub App)
 const connectionSchema = new mongoose.Schema(
   {
@@ -245,38 +235,17 @@ async function handleCreateConversation(args, request, identity = null) {
     };
   }
 
-  // Resolve the calling user. Prefer the HMAC-verified identity token; fall
-  // back to the legacy (unsigned) conversation-id header for containers that
-  // were created before the identity header existed.
-  let userId = identity?.userId || null;
-
-  if (!userId) {
-    const callerConversationId = request?.headers?.get('x-mcp-conversation-id');
-    if (!callerConversationId) {
-      return {
-        content: [{ type: 'text', text: 'Error: Missing X-MCP-Identity / X-MCP-Conversation-Id header. Cannot determine calling user.' }],
-        isError: true,
-      };
-    }
-
-    const callerConversation = await Conversation.findById(callerConversationId)
-      .select('createdBy')
-      .lean();
-
-    if (!callerConversation || !callerConversation.createdBy) {
-      return {
-        content: [{ type: 'text', text: 'Error: Could not resolve calling user from conversation.' }],
-        isError: true,
-      };
-    }
-
-    userId = callerConversation.createdBy.toString();
+  if (!identity?.conversationId) {
+    return {
+      content: [{ type: 'text', text: 'Error: Missing verified conversation identity.' }],
+      isError: true,
+    };
   }
 
   // Create all conversations in parallel
   const results = await Promise.allSettled(
     conversations.map((conv) =>
-      createSingleConversation(userId, conv.agent, conv.repository, conv.prompt),
+      createSingleConversation(conv.agent, conv.repository, conv.prompt),
     ),
   );
 
@@ -306,7 +275,7 @@ async function handleCreateConversation(args, request, identity = null) {
 
 // `agentId` is preferred; `resourceId` (a repository id) is still accepted
 // for callers that used the old rearch_search_repositories tool.
-async function createSingleConversation(userId, agentId, resourceId, prompt) {
+async function createSingleConversation(agentId, resourceId, prompt) {
   if (!agentId && !resourceId) {
     throw new Error('agent is required');
   }
@@ -319,7 +288,6 @@ async function createSingleConversation(userId, agentId, resourceId, prompt) {
       'X-Internal-Secret': INTERNAL_API_SECRET,
     },
     body: JSON.stringify({
-      userId,
       ...(agentId ? { agentId } : {}),
       ...(resourceId ? { resourceId } : {}),
       prompt,

@@ -2,46 +2,6 @@ import axios from "axios";
 import config from "../config";
 
 const API_BASE_URL = config.API_BASE_URL;
-const TOKEN_KEY = "auth_token";
-
-// ─── Axios interceptors for JWT ───────────────────────────────────────────────
-
-// Request interceptor: attach Bearer token to every request
-axios.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY);
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-// Response interceptor: handle 401 (expired/invalid token)
-axios.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      // Redirect to login if not already there
-      if (
-        window.location.pathname !== "/login" &&
-        !window.location.pathname.startsWith("/auth/")
-      ) {
-        window.location.href = "/login";
-      }
-    }
-    return Promise.reject(error);
-  },
-);
-
-// Helper: get auth headers for fetch() calls (SSE streaming)
-function getAuthHeaders() {
-  const token = localStorage.getItem(TOKEN_KEY);
-  const headers = { "Content-Type": "application/json" };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  return headers;
-}
 
 // Helper function to process SSE data events
 const processSSEData = (
@@ -279,12 +239,11 @@ const handleSSEStream = async (
 export const api = {
   // Conversations
   createConversation: async (
-    workspaceId,
     title = "New Conversation",
     agentId,
   ) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations`,
+      `${API_BASE_URL}/conversations`,
       {
         title,
         agent: agentId,
@@ -294,9 +253,9 @@ export const api = {
   },
 
   // Start a conversation by agent name (repository names are matched too)
-  createConversationByName: async (workspaceId, agentName) => {
+  createConversationByName: async (agentName) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/start-by-name`,
+      `${API_BASE_URL}/conversations/start-by-name`,
       {
         name: agentName,
       },
@@ -304,16 +263,16 @@ export const api = {
     return response.data;
   },
 
-  getConversations: async (workspaceId) => {
+  getConversations: async () => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations`,
+      `${API_BASE_URL}/conversations`,
     );
     return response.data;
   },
 
-  searchConversations: async (workspaceId, query) => {
+  searchConversations: async (query) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/search`,
+      `${API_BASE_URL}/conversations/search`,
       {
         params: { q: query },
       },
@@ -321,30 +280,30 @@ export const api = {
     return response.data;
   },
 
-  getConversation: async (workspaceId, id) => {
+  getConversation: async (id) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${id}`,
+      `${API_BASE_URL}/conversations/${id}`,
     );
     return response.data;
   },
 
-  getMessages: async (workspaceId, id) => {
+  getMessages: async (id) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${id}/messages`,
+      `${API_BASE_URL}/conversations/${id}/messages`,
     );
     return response.data;
   },
 
-  deleteConversation: async (workspaceId, id) => {
+  deleteConversation: async (id) => {
     const response = await axios.delete(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${id}`,
+      `${API_BASE_URL}/conversations/${id}`,
     );
     return response.data;
   },
 
-  renameConversation: async (workspaceId, id, title) => {
+  renameConversation: async (id, title) => {
     const response = await axios.patch(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${id}`,
+      `${API_BASE_URL}/conversations/${id}`,
       {
         title,
       },
@@ -353,30 +312,30 @@ export const api = {
   },
 
   // Conversation container data
-  getProviders: async (workspaceId, conversationId) => {
+  getProviders: async (conversationId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/providers`,
+      `${API_BASE_URL}/conversations/${conversationId}/providers`,
     );
     return response.data;
   },
 
-  getAgents: async (workspaceId, conversationId) => {
+  getAgents: async (conversationId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/agents`,
+      `${API_BASE_URL}/conversations/${conversationId}/agents`,
     );
     return response.data;
   },
 
-  getSessionInfo: async (workspaceId, conversationId) => {
+  getSessionInfo: async (conversationId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/session-info`,
+      `${API_BASE_URL}/conversations/${conversationId}/session-info`,
     );
     return response.data;
   },
 
-  getServices: async (workspaceId, conversationId) => {
+  getServices: async (conversationId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/services`,
+      `${API_BASE_URL}/conversations/${conversationId}/services`,
     );
     return response.data;
   },
@@ -407,7 +366,6 @@ export const api = {
 
   // Messages
   sendMessage: async (
-    workspaceId,
     conversationId,
     content,
     onChunk,
@@ -423,10 +381,10 @@ export const api = {
       if (files && files.length > 0) body.files = files;
 
       const response = await fetch(
-        `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/messages`,
+        `${API_BASE_URL}/conversations/${conversationId}/messages`,
         {
           method: "POST",
-          headers: getAuthHeaders(),
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
       );
@@ -447,7 +405,6 @@ export const api = {
   },
 
   editMessage: async (
-    workspaceId,
     conversationId,
     messageId,
     content,
@@ -463,10 +420,10 @@ export const api = {
       if (agent) body.agent = agent;
 
       const response = await fetch(
-        `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/messages/${messageId}`,
+        `${API_BASE_URL}/conversations/${conversationId}/messages/${messageId}`,
         {
           method: "PUT",
-          headers: getAuthHeaders(),
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
       );
@@ -486,24 +443,23 @@ export const api = {
   },
 
   // Question operations (agent asking user questions)
-  replyToQuestion: async (workspaceId, conversationId, requestId, answers) => {
+  replyToQuestion: async (conversationId, requestId, answers) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/question/${requestId}/reply`,
+      `${API_BASE_URL}/conversations/${conversationId}/question/${requestId}/reply`,
       { answers },
     );
     return response.data;
   },
 
-  rejectQuestion: async (workspaceId, conversationId, requestId) => {
+  rejectQuestion: async (conversationId, requestId) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/question/${requestId}/reject`,
+      `${API_BASE_URL}/conversations/${conversationId}/question/${requestId}/reject`,
     );
     return response.data;
   },
 
   // Permission operations (agent requesting permission for actions)
   replyToPermission: async (
-    workspaceId,
     conversationId,
     requestId,
     reply,
@@ -512,90 +468,88 @@ export const api = {
     const body = { reply };
     if (message) body.message = message;
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/permission/${requestId}/reply`,
+      `${API_BASE_URL}/conversations/${conversationId}/permission/${requestId}/reply`,
       body,
     );
     return response.data;
   },
 
   // Git operations
-  getGitFiles: async (workspaceId, conversationId) => {
+  getGitFiles: async (conversationId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/git-files`,
+      `${API_BASE_URL}/conversations/${conversationId}/git-files`,
     );
     return response.data;
   },
 
   // ── Repository files (sidebar "Files" panel) ──────────────────────────────
 
-  listFiles: async (workspaceId, conversationId, path = "") => {
+  listFiles: async (conversationId, path = "") => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/files`,
+      `${API_BASE_URL}/conversations/${conversationId}/files`,
       { params: { path } },
     );
     return response.data;
   },
 
-  readFile: async (workspaceId, conversationId, path) => {
+  readFile: async (conversationId, path) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/files/content`,
+      `${API_BASE_URL}/conversations/${conversationId}/files/content`,
       { params: { path } },
     );
     return response.data;
   },
 
-  writeFile: async (workspaceId, conversationId, path, content) => {
+  writeFile: async (conversationId, path, content) => {
     const response = await axios.put(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/files/content`,
+      `${API_BASE_URL}/conversations/${conversationId}/files/content`,
       { path, content },
     );
     return response.data;
   },
 
-  getGitDiff: async (workspaceId, conversationId) => {
+  getGitDiff: async (conversationId) => {
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/git-diff`,
+      `${API_BASE_URL}/conversations/${conversationId}/git-diff`,
     );
     return response.data;
   },
 
-  getGitFileDiff: async (workspaceId, conversationId, filename) => {
+  getGitFileDiff: async (conversationId, filename) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/git-diff-file`,
+      `${API_BASE_URL}/conversations/${conversationId}/git-diff-file`,
       { filename },
     );
     return response.data;
   },
 
   commitAndPush: async (
-    workspaceId,
     conversationId,
     { branchName, commitMessage },
   ) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/git-commit-push`,
+      `${API_BASE_URL}/conversations/${conversationId}/git-commit-push`,
       { branchName, commitMessage },
     );
     return response.data;
   },
 
   createPullRequest: async (
-    workspaceId,
     conversationId,
     { title, description, sourceBranch, reviewers },
   ) => {
     const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/create-pr`,
+      `${API_BASE_URL}/conversations/${conversationId}/create-pr`,
       { title, description, sourceBranch, reviewers },
     );
     return response.data;
   },
 
-  getBitbucketMembers: async (workspaceId, conversationId, search = "") => {
+  getBitbucketMembers: async (conversationId, search = "") => {
     const params = {};
     if (search) params.search = search;
     const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${workspaceId}/conversations/${conversationId}/bitbucket-members`,
+      `${API_BASE_URL}/conversations/${conversationId}/bitbucket-members`,
       { params },
     );
     return response.data;
@@ -927,72 +881,9 @@ export const api = {
     return response.data;
   },
 
-  // Account (self-service)
-  changePassword: async (currentPassword, newPassword) => {
-    const response = await axios.post(`${API_BASE_URL}/auth/change-password`, {
-      currentPassword,
-      newPassword,
-    });
-    return response.data;
-  },
-
-  updateProfile: async (data) => {
-    const response = await axios.patch(`${API_BASE_URL}/auth/profile`, data);
-    return response.data;
-  },
-
-  uploadAvatar: async (file) => {
-    const formData = new FormData();
-    formData.append("avatar", file);
-    const response = await axios.post(`${API_BASE_URL}/auth/avatar`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
-    return response.data;
-  },
-
-  deleteAvatar: async () => {
-    const response = await axios.delete(`${API_BASE_URL}/auth/avatar`);
-    return response.data;
-  },
-
-  // Users (admin)
-  getUsers: async (params = {}) => {
-    const response = await axios.get(`${API_BASE_URL}/admin/users`, { params });
-    return response.data;
-  },
-
-  getUser: async (id) => {
-    const response = await axios.get(`${API_BASE_URL}/admin/users/${id}`);
-    return response.data;
-  },
-
-  updateUser: async (id, data) => {
-    const response = await axios.put(`${API_BASE_URL}/admin/users/${id}`, data);
-    return response.data;
-  },
-
-  deleteUser: async (id) => {
-    const response = await axios.delete(`${API_BASE_URL}/admin/users/${id}`);
-    return response.data;
-  },
-
   // Settings (admin)
   getSettings: async () => {
     const response = await axios.get(`${API_BASE_URL}/admin/settings`);
-    return response.data;
-  },
-
-  // Signup restriction settings (public endpoint stays at /api/settings)
-  getSignupSettings: async () => {
-    const response = await axios.get(`${API_BASE_URL}/settings/signup/public`);
-    return response.data;
-  },
-
-  updateSignupSettings: async (data) => {
-    const response = await axios.put(
-      `${API_BASE_URL}/admin/settings/signup`,
-      data,
-    );
     return response.data;
   },
 
@@ -1020,17 +911,22 @@ export const api = {
     return response.data;
   },
 
-  // User tools: GitHub Copilot OAuth device flow
+  // Tools: GitHub Copilot OAuth device flow
+  getGithubCopilot: async () => {
+    const response = await axios.get(`${API_BASE_URL}/tools/github-copilot`);
+    return response.data;
+  },
+
   startGithubCopilotDeviceFlow: async () => {
     const response = await axios.post(
-      `${API_BASE_URL}/auth/tools/github-copilot/device-code`,
+      `${API_BASE_URL}/tools/github-copilot/device-code`,
     );
     return response.data;
   },
 
   pollGithubCopilotDeviceFlow: async (deviceCodeToken) => {
     const response = await axios.post(
-      `${API_BASE_URL}/auth/tools/github-copilot/poll`,
+      `${API_BASE_URL}/tools/github-copilot/poll`,
       { device_code_token: deviceCodeToken },
     );
     return response.data;
@@ -1038,12 +934,12 @@ export const api = {
 
   disconnectGithubCopilot: async () => {
     const response = await axios.delete(
-      `${API_BASE_URL}/auth/tools/github-copilot`,
+      `${API_BASE_URL}/tools/github-copilot`,
     );
     return response.data;
   },
 
-  // User integrations: per-user OAuth connections to MCP servers
+  // Integrations: shared OAuth connections to MCP servers
   getIntegrations: async () => {
     const response = await axios.get(`${API_BASE_URL}/integrations`);
     return response.data;
@@ -1299,143 +1195,6 @@ export const api = {
   deleteLlmProvider: async (id) => {
     const response = await axios.delete(
       `${API_BASE_URL}/admin/llm-providers/${id}`,
-    );
-    return response.data;
-  },
-
-  // Workspaces
-  getWorkspaces: async () => {
-    const response = await axios.get(`${API_BASE_URL}/workspaces`);
-    return response.data;
-  },
-
-  createWorkspace: async (name) => {
-    const response = await axios.post(`${API_BASE_URL}/workspaces`, { name });
-    return response.data;
-  },
-
-  getWorkspace: async (id) => {
-    const response = await axios.get(`${API_BASE_URL}/workspaces/${id}`);
-    return response.data;
-  },
-
-  updateWorkspace: async (id, data) => {
-    const response = await axios.put(`${API_BASE_URL}/workspaces/${id}`, data);
-    return response.data;
-  },
-
-  deleteWorkspace: async (id) => {
-    const response = await axios.delete(`${API_BASE_URL}/workspaces/${id}`);
-    return response.data;
-  },
-
-  getWorkspaceMembers: async (id) => {
-    const response = await axios.get(
-      `${API_BASE_URL}/workspaces/${id}/members`,
-    );
-    return response.data;
-  },
-
-  addWorkspaceMember: async (id, userId) => {
-    const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${id}/members`,
-      { userId },
-    );
-    return response.data;
-  },
-
-  updateWorkspaceMember: async (id, userId, data) => {
-    const response = await axios.put(
-      `${API_BASE_URL}/workspaces/${id}/members/${userId}`,
-      data,
-    );
-    return response.data;
-  },
-
-  removeWorkspaceMember: async (id, userId) => {
-    const response = await axios.delete(
-      `${API_BASE_URL}/workspaces/${id}/members/${userId}`,
-    );
-    return response.data;
-  },
-
-  leaveWorkspace: async (id) => {
-    const response = await axios.post(`${API_BASE_URL}/workspaces/${id}/leave`);
-    return response.data;
-  },
-
-  inviteWorkspaceMembersByEmail: async (id, invites) => {
-    const response = await axios.post(
-      `${API_BASE_URL}/workspaces/${id}/invite`,
-      { invites },
-    );
-    return response.data;
-  },
-
-  searchUsersForInvite: async (query) => {
-    const response = await axios.get(
-      `${API_BASE_URL}/workspaces/users/search`,
-      {
-        params: { q: query },
-      },
-    );
-    return response.data;
-  },
-
-  // Admin Workspaces
-  getAdminWorkspaces: async (params = {}) => {
-    const response = await axios.get(`${API_BASE_URL}/admin/workspaces`, {
-      params,
-    });
-    return response.data;
-  },
-
-  getAdminWorkspace: async (id) => {
-    const response = await axios.get(`${API_BASE_URL}/admin/workspaces/${id}`);
-    return response.data;
-  },
-
-  updateAdminWorkspace: async (id, data) => {
-    const response = await axios.put(
-      `${API_BASE_URL}/admin/workspaces/${id}`,
-      data,
-    );
-    return response.data;
-  },
-
-  deleteAdminWorkspace: async (id) => {
-    const response = await axios.delete(
-      `${API_BASE_URL}/admin/workspaces/${id}`,
-    );
-    return response.data;
-  },
-
-  getAdminWorkspaceMembers: async (id) => {
-    const response = await axios.get(
-      `${API_BASE_URL}/admin/workspaces/${id}/members`,
-    );
-    return response.data;
-  },
-
-  addAdminWorkspaceMember: async (id, userId) => {
-    const response = await axios.post(
-      `${API_BASE_URL}/admin/workspaces/${id}/members`,
-      { userId },
-    );
-    return response.data;
-  },
-
-  updateAdminWorkspaceMember: async (id, userId, data) => {
-    const response = await axios.put(
-      `${API_BASE_URL}/admin/workspaces/${id}/members/${userId}`,
-      data,
-    );
-    return response.data;
-  },
-
-  removeAdminWorkspaceMember: async (id, userId) => {
-    const response = await axios.delete(
-      `${API_BASE_URL}/admin/workspaces/${id}/members/${userId}`,
     );
     return response.data;
   },

@@ -29,7 +29,6 @@ const docker = new Docker();
  * @param {Object} params
  * @param {string} params.containerImage - Docker image to use
  * @param {string} params.conversationId - Unique conversation ID
- * @param {string} [params.userId] - Conversation owner; signed into the X-MCP-Identity header so the MCP proxy can resolve per-user credentials
  * @param {string} params.repoUrl - Repository clone URL (can be empty)
  * @param {string} params.repoBranch - Branch name (default: "main")
  * @param {Object} [params.providerConfig={}] - OpenCode provider config (from buildProviderConfig)
@@ -50,7 +49,6 @@ const docker = new Docker();
 export async function createConversationContainer({
   containerImage,
   conversationId,
-  userId = "",
   repoUrl = "",
   repoBranch = "main",
   providerConfig = {},
@@ -119,8 +117,6 @@ export async function createConversationContainer({
     labels[`traefik.http.routers.${containerName}.rule`] =
       `Host(\`${convHost}\`)`;
     labels[`traefik.http.routers.${containerName}.entrypoints`] = "web";
-    labels[`traefik.http.routers.${containerName}.middlewares`] =
-      "keycloak-auth@file";
     labels[`traefik.http.services.${containerName}.loadbalancer.server.port`] =
       OPENCODE_PORT;
 
@@ -131,8 +127,6 @@ export async function createConversationContainer({
       labels[`traefik.http.routers.${svcRouterName}.rule`] =
         `Host(\`${convHost}\`) && PathPrefix(\`${svcPath}\`)`;
       labels[`traefik.http.routers.${svcRouterName}.entrypoints`] = "web";
-      labels[`traefik.http.routers.${svcRouterName}.middlewares`] =
-        "keycloak-auth@file";
       labels[
         `traefik.http.services.${svcRouterName}.loadbalancer.server.port`
       ] = String(service.internalPort);
@@ -185,12 +179,7 @@ export async function createConversationContainer({
                 ? { "X-MCP-Secret": process.env.MCP_PROXY_SECRET }
                 : {}),
               "X-MCP-Conversation-Id": conversationId,
-              // HMAC-signed { userId, conversationId } — the proxy verifies it
-              // before loading any per-user credentials, so a container cannot
-              // impersonate another user by editing the header above.
-              ...(userId
-                ? { "X-MCP-Identity": signMcpIdentity({ userId, conversationId }) }
-                : {}),
+              "X-MCP-Identity": signMcpIdentity({ conversationId }),
             },
           },
         },

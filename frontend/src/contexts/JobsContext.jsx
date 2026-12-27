@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useSocket } from './SocketContext';
-import { useAuth } from './AuthContext';
 import { api } from '../api/client';
 
 const JobsContext = createContext(null);
@@ -15,7 +14,6 @@ export const useJobs = () => {
 
 export const JobsProvider = ({ children }) => {
   const { socket } = useSocket();
-  const { isAdmin } = useAuth();
 
   const [counts, setCounts] = useState({ active: 0, waiting: 0, completed: 0, failed: 0 });
 
@@ -29,14 +27,13 @@ export const JobsProvider = ({ children }) => {
    * Fetch counts from the API (initial load + manual refresh).
    */
   const refreshCounts = useCallback(async () => {
-    if (!isAdmin()) return;
     try {
       const data = await api.getJobs({ status: 'active,waiting,completed,failed', limit: 1 });
       setCounts(data.counts);
     } catch (err) {
       console.error('Failed to fetch job counts:', err);
     }
-  }, [isAdmin]);
+  }, []);
 
   // Initial fetch
   useEffect(() => {

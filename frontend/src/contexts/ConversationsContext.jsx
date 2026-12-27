@@ -1,12 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../api/client';
 import socket from '../api/socket';
-import { useWorkspaces } from './WorkspacesContext';
 
 const ConversationsContext = createContext(null);
 
 export function ConversationsProvider({ children }) {
-  const { activeWorkspace } = useWorkspaces();
   const [conversations, setConversations] = useState([]);
   const [busyConversationIds, setBusyConversationIds] = useState(new Set());
   const [unreadConversationIds, setUnreadConversationIds] = useState(new Set());
@@ -17,9 +15,8 @@ export function ConversationsProvider({ children }) {
   }, []);
 
   const loadConversations = useCallback(async () => {
-    if (!activeWorkspace?._id) return;
     try {
-      const data = await api.getConversations(activeWorkspace._id);
+      const data = await api.getConversations();
       setConversations(data);
 
       // Sync busyConversationIds from server response
@@ -38,7 +35,7 @@ export function ConversationsProvider({ children }) {
     } catch (error) {
       console.error('Error loading conversations:', error);
     }
-  }, [activeWorkspace]);
+  }, []);
 
   useEffect(() => {
     loadConversations();
@@ -100,7 +97,7 @@ export function ConversationsProvider({ children }) {
     const handleConversationCreatedWs = (data) => {
       if (data?.conversation) {
         setConversations((prev) => {
-          // Avoid duplicates (in case the current user created it via UI)
+          // Avoid duplicates if the UI already added this conversation
           if (prev.some((c) => c._id === data.conversation._id)) return prev;
           return [data.conversation, ...prev];
         });
@@ -159,9 +156,8 @@ export function ConversationsProvider({ children }) {
   }, []);
 
   const handleDeleteConversation = useCallback(async (id) => {
-    if (!activeWorkspace?._id) return;
     try {
-      await api.deleteConversation(activeWorkspace._id, id);
+      await api.deleteConversation(id);
       setConversations((prev) => prev.filter((c) => c._id !== id));
       // Clean up status sets
       setBusyConversationIds((prev) => {
@@ -177,19 +173,18 @@ export function ConversationsProvider({ children }) {
     } catch (error) {
       console.error('Error deleting conversation:', error);
     }
-  }, [activeWorkspace]);
+  }, []);
 
   const handleRenameConversation = useCallback(async (id, newTitle) => {
-    if (!activeWorkspace?._id) return;
     try {
-      await api.renameConversation(activeWorkspace._id, id, newTitle);
+      await api.renameConversation(id, newTitle);
       setConversations((prev) =>
         prev.map((c) => (c._id === id ? { ...c, title: newTitle } : c))
       );
     } catch (error) {
       console.error('Error renaming conversation:', error);
     }
-  }, [activeWorkspace]);
+  }, []);
 
   const value = {
     conversations,

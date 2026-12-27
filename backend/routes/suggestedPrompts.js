@@ -4,14 +4,12 @@ import SuggestedPromptCategory from '../models/SuggestedPromptCategory.js';
 import Resource from '../models/Resource.js';
 import Agent from '../models/Agent.js';
 import { ensureAgentForResource } from '../utils/agents.js';
-import { authPlugin } from '../middleware/auth.js';
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 
-// ─── Public router (authenticated, any user) ─────────────────────────────────
+// ─── Public router ─────────────────────────────────
 
 export const publicRouter = new Elysia({ prefix: '/api/suggested-prompts' })
-  .use(authPlugin)
 
   // List all categories
   .get('/categories', async () => {

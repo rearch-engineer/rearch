@@ -10,7 +10,6 @@ import React, {
 import { useTranslation } from "react-i18next";
 import { MentionsInput, Mention } from "react-mentions";
 import { useConnections } from "../../contexts/ConnectionsContext";
-import { useAuth } from "../../contexts/AuthContext";
 import Box from "@mui/joy/Box";
 import IconButton from "@mui/joy/IconButton";
 import Select from "@mui/joy/Select";
@@ -87,7 +86,6 @@ const MessageInput = forwardRef(
       focusInput();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const { connections } = useConnections();
-    const { user } = useAuth();
     const { t } = useTranslation("MessageInput");
 
     // Rotating placeholder prompts with typewriter effect
@@ -180,7 +178,7 @@ const MessageInput = forwardRef(
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.lang =
-        user?.profile?.preferences?.voice_language ||
+        localStorage.getItem("voice_language") ||
         navigator.language ||
         "en-US";
 
@@ -238,7 +236,7 @@ const MessageInput = forwardRef(
 
       recognitionRef.current = recognition;
       recognition.start();
-    }, [SpeechRecognition, isListening, user]);
+    }, [SpeechRecognition, isListening]);
 
     // Build flat list of models grouped by provider for the dropdown
     const modelOptions = useMemo(() => {

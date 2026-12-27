@@ -5,12 +5,10 @@ import {
   Navigate,
 } from "react-router-dom";
 import { Box } from "@mui/joy";
-import GeneralSettings from "../../components/Administration/GeneralSettings";
 import LlmProvidersSettings from "../../components/Administration/LlmProvidersSettings";
 import SuggestedPromptsSettings from "../../components/Administration/SuggestedPromptsSettings";
 import SkillsSettings from "../../components/Administration/SkillsSettings";
 import SkillEditPage from "../../components/Administration/SkillEditPage";
-import UsersSettings from "../../components/Administration/UsersSettings";
 import JobsSettings from "../../components/Administration/JobsSettings";
 import UsageSettings from "../../components/Administration/UsageSettings";
 import DockerRebuildSettings from "../../components/Administration/DockerRebuildSettings";
@@ -31,8 +29,6 @@ import BitbucketConnectionForm from "../../components/Administration/Resources/P
 import GithubConnectionForm from "../../components/Administration/Resources/Providers/Github/GithubConnectionForm";
 import AgentsSettings from "../../components/Administration/Agents/AgentsSettings";
 import AgentEditPage from "../../components/Administration/Agents/AgentEditPage";
-import WorkspacesSettings from "../../components/Administration/WorkspacesSettings";
-import WorkspaceEditPage from "../../components/Administration/WorkspaceEditPage";
 
 export default function AdministrationPage() {
   return (
@@ -48,8 +44,8 @@ export default function AdministrationPage() {
     >
       <Routes>
         <Route
-          path="/"
-          element={<Navigate to="/administration/general" replace />}
+          path="*"
+          element={<Navigate to="/administration/agents" replace />}
         />
         {/* Resources: repositories are the first (and so far only) resource kind.
             Provider connections (Bitbucket / GitHub) hang below them. */}
@@ -91,11 +87,7 @@ export default function AdministrationPage() {
         <Route path="/agents" element={<AgentsSettings />} />
         <Route path="/agents/new" element={<AgentEditPage />} />
         <Route path="/agents/:id" element={<AgentEditPage />} />
-        <Route path="/general" element={<GeneralSettings />} />
         <Route path="/llm-providers" element={<LlmProvidersSettings />} />
-        <Route path="/users" element={<UsersSettings />} />
-        <Route path="/workspaces" element={<WorkspacesSettings />} />
-        <Route path="/workspaces/:id" element={<WorkspaceEditPage />} />
         <Route path="/skills" element={<SkillsSettings />} />
         <Route path="/skills/:id" element={<SkillEditPage />} />
         <Route path="/jobs" element={<JobsSettings />} />

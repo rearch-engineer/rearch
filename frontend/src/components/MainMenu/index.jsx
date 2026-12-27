@@ -1,4 +1,5 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import { conversationPath } from "../../utils/conversationPath";
+import React, { useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useLocation } from "react-router-dom";
 import Dropdown from "@mui/joy/Dropdown";
@@ -14,7 +15,6 @@ import DialogContent from "@mui/joy/DialogContent";
 import DialogActions from "@mui/joy/DialogActions";
 import Button from "@mui/joy/Button";
 import ModalClose from "@mui/joy/ModalClose";
-import Input from "@mui/joy/Input";
 
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
@@ -27,24 +27,12 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import ForumIcon from "@mui/icons-material/Forum";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
-import LogoutIcon from "@mui/icons-material/Logout";
-import ListDivider from "@mui/joy/ListDivider";
-import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
-import PersonAddIcon from "@mui/icons-material/PersonAdd";
 
-import Box from "@mui/joy/Box";
-import Typography from "@mui/joy/Typography";
-import ButtonGroup from "@mui/joy/ButtonGroup";
-import WorkspacesIcon from "@mui/icons-material/Workspaces";
-import { useAuth } from "../../contexts/AuthContext";
 import { useConversations } from "../../contexts/ConversationsContext";
-import { useWorkspaces } from "../../contexts/WorkspacesContext";
-import { api } from "../../api/client";
 import AdminSidebarMenu from "../Administration/AdminSidebarMenu";
-import AccountSidebarMenu from "../Account/AccountSidebarMenu";
+import SettingsSidebarMenu from "../Settings/SettingsSidebarMenu";
 
 import "./MainMenu.css";
 
@@ -104,7 +92,6 @@ const MainMenu = () => {
   const { t } = useTranslation("MainMenu");
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAdmin, user, logout } = useAuth();
   const {
     conversations,
     busyConversationIds,
@@ -113,15 +100,11 @@ const MainMenu = () => {
     handleRenameConversation,
     markRead,
   } = useConversations();
-  const { workspaces, activeWorkspace, setActiveWorkspace, createWorkspace, updateWorkspace, deleteWorkspace, navigateToConversation, conversationPath } = useWorkspaces();
 
   const isOnAdministration = location.pathname.startsWith("/administration");
-  const isOnAccount = location.pathname.startsWith("/account");
+  const isOnSettings = location.pathname.startsWith("/settings");
 
   const [collapsed, setCollapsed] = useState(false);
-  const [createWsOpen, setCreateWsOpen] = useState(false);
-  const [createWsName, setCreateWsName] = useState("");
-  const [createWsLoading, setCreateWsLoading] = useState(false);
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState(null);
@@ -129,67 +112,17 @@ const MainMenu = () => {
   const convPopoverTimeout = useRef(null);
   const renameInputRef = useRef(null);
 
-  // Invite members modal state
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteList, setInviteList] = useState([]);
-  const [inviteLoading, setInviteLoading] = useState(false);
-  const [existingMembers, setExistingMembers] = useState([]);
-  const [membersLoading, setMembersLoading] = useState(false);
-  const [renamingWs, setRenamingWs] = useState(false);
-  const [renameWsValue, setRenameWsValue] = useState("");
-  const [deleteWsConfirm, setDeleteWsConfirm] = useState(null);
-  const [deleteWsLoading, setDeleteWsLoading] = useState(false);
-  const [isWsAdmin, setIsWsAdmin] = useState(false);
-  const [wsActionMenu, setWsActionMenu] = useState({ anchorEl: null, wsId: null });
-  const wsSelectorRef = useRef(null);
-
   const openCommandPalette = useCallback(() => {
     window.dispatchEvent(new CustomEvent("open-command-palette"));
   }, []);
 
-  const loadWorkspaceMembers = useCallback(async () => {
-    if (!activeWorkspace) return;
-    setMembersLoading(true);
-    try {
-      const members = await api.getWorkspaceMembers(activeWorkspace._id);
-      setExistingMembers(members);
-    } catch (err) {
-      console.error("Error loading workspace members:", err);
-    } finally {
-      setMembersLoading(false);
-    }
-  }, [activeWorkspace]);
-
-  const openInviteModal = useCallback(() => {
-    setInviteOpen(true);
-    loadWorkspaceMembers();
-  }, [loadWorkspaceMembers]);
-
-  // Listen for custom events from CommandPalette to open modals
-  useEffect(() => {
-    const handleOpenCreateWs = () => {
-      setCreateWsOpen(true);
-      setCreateWsName("");
-    };
-    const handleOpenInvite = () => {
-      openInviteModal();
-    };
-    window.addEventListener("open-create-workspace-modal", handleOpenCreateWs);
-    window.addEventListener("open-invite-modal", handleOpenInvite);
-    return () => {
-      window.removeEventListener("open-create-workspace-modal", handleOpenCreateWs);
-      window.removeEventListener("open-invite-modal", handleOpenInvite);
-    };
-  }, [openInviteModal]);
-
   const onSelectConversation = (id) => {
     markRead(id);
-    navigateToConversation(id);
+    navigate(conversationPath(id));
   };
 
   const onNewConversation = () => {
-    navigateToConversation("new");
+    navigate(conversationPath("new"));
   };
 
   const onRequestDelete = (id) => {
@@ -225,121 +158,6 @@ const MainMenu = () => {
   const onCancelRename = () => {
     setRenamingId(null);
     setRenameValue("");
-  };
-
-  const onCreateWorkspace = async () => {
-    const trimmed = createWsName.trim();
-    if (!trimmed) return;
-    setCreateWsLoading(true);
-    try {
-      const newWs = await createWorkspace(trimmed);
-      setActiveWorkspace(newWs);
-      navigate(`/workspaces/${newWs._id}/conversations/new`);
-      setCreateWsOpen(false);
-      setCreateWsName("");
-    } catch (err) {
-      console.error("Error creating workspace:", err);
-    } finally {
-      setCreateWsLoading(false);
-    }
-  };
-
-  const onAddInviteEmail = () => {
-    const trimmed = inviteEmail.trim().toLowerCase();
-    if (!trimmed) return;
-    // Basic email validation
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
-    // Check against both new invites and existing members
-    if (inviteList.some((item) => item.email === trimmed)) return;
-    if (existingMembers.some((m) => m.user?.account?.email?.toLowerCase() === trimmed)) return;
-    setInviteList((prev) => [...prev, { email: trimmed, role: "user" }]);
-    setInviteEmail("");
-  };
-
-  const onRemoveInviteEmail = (email) => {
-    setInviteList((prev) => prev.filter((item) => item.email !== email));
-  };
-
-  const onChangeInviteRole = (email, role) => {
-    setInviteList((prev) =>
-      prev.map((item) => (item.email === email ? { ...item, role } : item))
-    );
-  };
-
-  const onSubmitInvites = async () => {
-    if (inviteList.length === 0 || !activeWorkspace) return;
-    setInviteLoading(true);
-    try {
-      await api.inviteWorkspaceMembersByEmail(activeWorkspace._id, inviteList);
-      setInviteOpen(false);
-      setInviteList([]);
-      setInviteEmail("");
-    } catch (err) {
-      console.error("Error inviting members:", err);
-    } finally {
-      setInviteLoading(false);
-    }
-  };
-
-  // Check if current user is admin of active workspace
-  const checkWsAdmin = useCallback(async () => {
-    if (!activeWorkspace || activeWorkspace.isPersonal) {
-      setIsWsAdmin(false);
-      return;
-    }
-    try {
-      const members = await api.getWorkspaceMembers(activeWorkspace._id);
-      const me = members.find((m) => m.user?._id === user?.userId);
-      setIsWsAdmin(me?.role === "admin");
-    } catch {
-      setIsWsAdmin(false);
-    }
-  }, [activeWorkspace, user]);
-
-  React.useEffect(() => {
-    checkWsAdmin();
-  }, [checkWsAdmin]);
-
-  const onStartRenameWs = (wsId) => {
-    const ws = workspaces.find(w => w._id === wsId);
-    if (!ws) return;
-    setRenameWsValue(ws.name);
-    setRenamingWs(wsId);
-  };
-
-  const onConfirmRenameWs = async () => {
-    const trimmed = renameWsValue.trim();
-    const ws = workspaces.find(w => w._id === renamingWs);
-    if (trimmed && ws && trimmed !== ws.name) {
-      try {
-        await updateWorkspace(renamingWs, { name: trimmed });
-      } catch (err) {
-        console.error("Error renaming workspace:", err);
-      }
-    }
-    setRenamingWs(null);
-    setRenameWsValue("");
-  };
-
-  const onConfirmDeleteWs = async () => {
-    if (!deleteWsConfirm) return;
-    setDeleteWsLoading(true);
-    try {
-      // Delete all conversations in this workspace
-      const wsConversations = conversations.filter(
-        (c) => c.workspace === deleteWsConfirm
-      );
-      await Promise.all(
-        wsConversations.map((c) => handleDeleteConversation(c._id))
-      );
-      await deleteWorkspace(deleteWsConfirm);
-      navigate("/");
-    } catch (err) {
-      console.error("Error deleting workspace:", err);
-    } finally {
-      setDeleteWsLoading(false);
-      setDeleteWsConfirm(null);
-    }
   };
 
   const openConvPopover = () => {
@@ -415,6 +233,7 @@ const MainMenu = () => {
       <div className="main-menu-nav">
         <div
           className="main-menu-nav-item"
+          data-testid="new-conversation-btn"
           onClick={onNewConversation}
           title={t("newConversation")}
         >
@@ -427,13 +246,6 @@ const MainMenu = () => {
       {collapsed ? (
         /* Collapsed: conversations icon with hover popover */
         <div className="collapsed-nav-icons">
-          <div
-            className={`main-menu-nav-item`}
-            title={activeWorkspace?.name || t("workspace")}
-            onClick={() => setCollapsed(false)}
-          >
-            <WorkspacesIcon sx={{ fontSize: 20, color: "var(--text-tertiary)" }} />
-          </div>
           <div
             className="collapsed-conv-wrapper"
             onMouseEnter={openConvPopover}
@@ -453,17 +265,12 @@ const MainMenu = () => {
                 onMouseEnter={openConvPopover}
                 onMouseLeave={closeConvPopover}
               >
-                {activeWorkspace && (
-                <div className="collapsed-conv-popover-workspace">
-                  <WorkspacesIcon sx={{ fontSize: 14, color: "var(--text-tertiary)" }} />
-                  <span>{activeWorkspace.name}</span>
-                </div>
-              )}
               <div className="collapsed-conv-popover-header">
                   <span>{t("conversations")}</span>
                   <div
                     className="main-menu-section-action"
-                    onClick={onNewConversation}
+                    data-testid="new-conversation-btn"
+          onClick={onNewConversation}
                     title={t("newConversation")}
                   >
                     <AddIcon sx={{ fontSize: 16 }} />
@@ -513,124 +320,10 @@ const MainMenu = () => {
         </div>
       ) : isOnAdministration ? (
         <AdminSidebarMenu />
-      ) : isOnAccount ? (
-        <AccountSidebarMenu />
+      ) : isOnSettings ? (
+        <SettingsSidebarMenu />
       ) : (
         <div className="conversations">
-          <div className="workspace-selector">
-            <Dropdown>
-              <MenuButton
-                ref={wsSelectorRef}
-                variant="plain"
-                color="neutral"
-                size="sm"
-                sx={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  minHeight: 32,
-                  gap: "6px",
-                  px: "8px",
-                  justifyContent: "flex-start",
-                  flex: 1,
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "6px",
-                }}
-                startDecorator={<WorkspacesIcon sx={{ fontSize: 16, color: "var(--text-tertiary)" }} />}
-                endDecorator={<KeyboardArrowDownIcon sx={{ fontSize: 18, color: "var(--text-tertiary)", ml: "auto" }} />}
-              >
-                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}>
-                  {activeWorkspace?.name || t("workspace")}
-                </span>
-              </MenuButton>
-              <Menu size="sm" placement="bottom-start" sx={{ minWidth: wsSelectorRef.current?.offsetWidth || 220 }}>
-                {workspaces.map((ws) => (
-                  <MenuItem
-                    key={ws._id}
-                    selected={ws._id === activeWorkspace?._id}
-                    onClick={() => {
-                      setActiveWorkspace(ws);
-                      navigate(`/workspaces/${ws._id}/conversations/new`);
-                    }}
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {ws.name}
-                    </span>
-                    {!ws.isPersonal && isWsAdmin && (
-                      <div
-                        role="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          setWsActionMenu({ anchorEl: e.currentTarget, wsId: ws._id });
-                        }}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          width: 24,
-                          height: 24,
-                          marginLeft: 4,
-                          borderRadius: 4,
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <MoreHorizIcon sx={{ fontSize: 16 }} />
-                      </div>
-                    )}
-                  </MenuItem>
-                ))}
-                <MenuItem onClick={() => setCreateWsOpen(true)} sx={{ fontSize: 12, color: "var(--text-tertiary)" }}>
-                  <ListItemDecorator>
-                    <AddIcon sx={{ fontSize: 16 }} />
-                  </ListItemDecorator>
-                  {t("createWorkspace")}
-                </MenuItem>
-                <ListDivider />
-                <MenuItem onClick={() => openInviteModal()} sx={{ fontSize: 12, color: "var(--text-tertiary)" }}>
-                  <ListItemDecorator>
-                    <PersonAddIcon sx={{ fontSize: 16 }} />
-                  </ListItemDecorator>
-                  {t("inviteMembers")}
-                </MenuItem>
-              </Menu>
-            </Dropdown>
-            <Menu
-              size="sm"
-              placement="right-start"
-              open={!!wsActionMenu.anchorEl}
-              anchorEl={wsActionMenu.anchorEl}
-              onClose={() => setWsActionMenu({ anchorEl: null, wsId: null })}
-            >
-              <MenuItem onClick={() => {
-                onStartRenameWs(wsActionMenu.wsId);
-                setWsActionMenu({ anchorEl: null, wsId: null });
-              }}>
-                <ListItemDecorator>
-                  <EditOutlinedIcon fontSize="small" />
-                </ListItemDecorator>
-                {t("renameWorkspace")}
-              </MenuItem>
-              <MenuItem
-                color="danger"
-                onClick={() => {
-                  setDeleteWsConfirm(wsActionMenu.wsId);
-                  setWsActionMenu({ anchorEl: null, wsId: null });
-                }}
-              >
-                <ListItemDecorator>
-                  <DeleteOutlineIcon fontSize="small" />
-                </ListItemDecorator>
-                {t("deleteWorkspace")}
-              </MenuItem>
-            </Menu>
-          </div>
           <div className="main-menu-section-title">
             <span>{t("conversations")}</span>
           </div>
@@ -733,13 +426,12 @@ const MainMenu = () => {
         </div>
       )}
 
-      {/* ── Bottom pinned: User dropdown ── */}
       <div className="main-menu-bottom">
         <Dropdown>
           <MenuButton
             variant="plain"
             color="neutral"
-            className="main-menu-user-btn"
+            aria-label={t("settings")}
             sx={{
               width: "100%",
               justifyContent: collapsed ? "center" : "flex-start",
@@ -753,31 +445,12 @@ const MainMenu = () => {
               "&:hover": { bgcolor: "var(--bg-hover)" },
             }}
           >
-            <PersonOutlineIcon
+            <SettingsOutlined
               sx={{ fontSize: 20, color: "var(--text-tertiary)" }}
             />
-            {!collapsed && (
-              <span className="main-menu-user-email">
-                {user?.profile?.display_name ||
-                  user?.username ||
-                  user?.email ||
-                  t("account")}
-              </span>
-            )}
+            {!collapsed && t("settings")}
           </MenuButton>
           <Menu size="sm" placement="top-start">
-            {user?.email && (
-              <MenuItem
-                sx={{
-                  fontSize: 12,
-                  color: "var(--text-tertiary)",
-                  pointerEvents: "none",
-                  py: 0.5,
-                }}
-              >
-                {user.email}
-              </MenuItem>
-            )}
             <MenuItem
               onClick={() =>
                 window.open("https://docs.rearch.engineer", "_blank")
@@ -788,31 +461,17 @@ const MainMenu = () => {
               </ListItemDecorator>
               {t("help")}
             </MenuItem>
-            {isAdmin() && (
-              <MenuItem onClick={() => navigate("/administration")}>
-                <ListItemDecorator>
-                  <AdminPanelSettingsOutlined fontSize="small" />
-                </ListItemDecorator>
-                {t("administration")}
-              </MenuItem>
-            )}
-            <MenuItem onClick={() => navigate("/account")}>
+            <MenuItem onClick={() => navigate("/administration")}>
+              <ListItemDecorator>
+                <AdminPanelSettingsOutlined fontSize="small" />
+              </ListItemDecorator>
+              {t("administration")}
+            </MenuItem>
+            <MenuItem onClick={() => navigate("/settings")}>
               <ListItemDecorator>
                 <SettingsOutlined fontSize="small" />
               </ListItemDecorator>
-              {t("account")}
-            </MenuItem>
-            <ListDivider />
-            <MenuItem
-              onClick={() => {
-                logout();
-                navigate("/login", { replace: true });
-              }}
-            >
-              <ListItemDecorator>
-                <LogoutIcon fontSize="small" />
-              </ListItemDecorator>
-              {t("logout")}
+              {t("preferences")}
             </MenuItem>
           </Menu>
         </Dropdown>
@@ -852,302 +511,6 @@ const MainMenu = () => {
               variant="outlined"
               color="neutral"
               onClick={() => setDeleteConfirm(null)}
-            >
-              {t("cancel")}
-            </Button>
-          </DialogActions>
-        </ModalDialog>
-      </Modal>
-
-      {/* ── Create workspace modal ── */}
-      <Modal open={createWsOpen} onClose={() => { setCreateWsOpen(false); setCreateWsName(""); }}>
-        <ModalDialog
-          variant="outlined"
-          sx={{
-            bgcolor: "var(--bg-secondary)",
-            borderColor: "var(--border-color)",
-            maxWidth: 420,
-          }}
-        >
-          <ModalClose />
-          <DialogTitle sx={{ color: "var(--text-primary)", fontWeight: 600 }}>
-            {t("createWorkspace")}
-          </DialogTitle>
-          <DialogContent sx={{ color: "var(--text-secondary)" }}>
-            <Input
-              placeholder={t("workspaceName")}
-              value={createWsName}
-              onChange={(e) => setCreateWsName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") onCreateWorkspace(); }}
-              size="sm"
-              autoFocus
-              sx={{ mt: 1 }}
-            />
-          </DialogContent>
-          <DialogActions>
-            <Button
-              variant="solid"
-              color="primary"
-              onClick={onCreateWorkspace}
-              loading={createWsLoading}
-              disabled={!createWsName.trim()}
-              sx={{ fontWeight: 600 }}
-            >
-              {t("create")}
-            </Button>
-            <Button
-              variant="outlined"
-              color="neutral"
-              onClick={() => { setCreateWsOpen(false); setCreateWsName(""); }}
-            >
-              {t("cancel")}
-            </Button>
-          </DialogActions>
-        </ModalDialog>
-      </Modal>
-
-      {/* ── Invite members modal ── */}
-      <Modal open={inviteOpen} onClose={() => { setInviteOpen(false); setInviteList([]); setInviteEmail(""); }}>
-        <ModalDialog
-          variant="outlined"
-          sx={{
-            bgcolor: "var(--bg-secondary)",
-            borderColor: "var(--border-color)",
-            maxWidth: 520,
-            width: "100%",
-          }}
-        >
-          <ModalClose />
-          <DialogTitle sx={{ color: "var(--text-primary)", fontWeight: 600 }}>
-            {t("inviteMembersTo", { name: activeWorkspace?.name || t("workspace") })}
-          </DialogTitle>
-          <DialogContent>
-            <Typography level="title-sm" sx={{ color: "var(--text-primary)", mb: 1 }}>
-              {t("emailAddresses")}
-            </Typography>
-            <Input
-              placeholder={t("enterEmails")}
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === ",") {
-                  e.preventDefault();
-                  onAddInviteEmail();
-                }
-              }}
-              size="sm"
-              autoFocus
-              sx={{ mb: 2 }}
-            />
-            {membersLoading ? (
-              <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
-                <CircularProgress size="sm" />
-              </Box>
-            ) : (
-              <>
-                {existingMembers.map((member) => (
-                  <Box
-                    key={member.user?._id || member._id}
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      py: 1,
-                      px: 0.5,
-                    }}
-                  >
-                    <Typography
-                      level="body-sm"
-                      sx={{
-                        color: "var(--text-primary)",
-                        fontWeight: 500,
-                        flex: 1,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        mr: 2,
-                      }}
-                    >
-                      {member.user?.account?.email || member.user?.profile?.display_name || "\u2014"}
-                    </Typography>
-                    <ButtonGroup
-                      size="sm"
-                      variant="outlined"
-                      sx={{
-                        '--ButtonGroup-radius': '6px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {["user", "admin"].map((role) => (
-                        <Button
-                          key={role}
-                          variant={member.role === role ? "solid" : "outlined"}
-                          color="neutral"
-                          sx={{
-                            fontSize: 12,
-                            fontWeight: member.role === role ? 700 : 400,
-                            px: 1.5,
-                            textTransform: "capitalize",
-                            pointerEvents: "none",
-                          }}
-                        >
-                          {t(`role_${role}`)}
-                        </Button>
-                      ))}
-                    </ButtonGroup>
-                  </Box>
-                ))}
-                {inviteList.map((item) => (
-                  <Box
-                    key={item.email}
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      py: 1,
-                      px: 0.5,
-                    }}
-                  >
-                    <Typography
-                      level="body-sm"
-                      sx={{
-                        color: "var(--text-primary)",
-                        fontWeight: 500,
-                        flex: 1,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        mr: 2,
-                      }}
-                    >
-                      {item.email}
-                    </Typography>
-                    <ButtonGroup
-                      size="sm"
-                      variant="outlined"
-                      sx={{
-                        '--ButtonGroup-radius': '6px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {["user", "admin"].map((role) => (
-                        <Button
-                          key={role}
-                          variant={item.role === role ? "solid" : "outlined"}
-                          color="neutral"
-                          onClick={() => onChangeInviteRole(item.email, role)}
-                          sx={{
-                            fontSize: 12,
-                            fontWeight: item.role === role ? 700 : 400,
-                            px: 1.5,
-                            textTransform: "capitalize",
-                          }}
-                        >
-                          {t(`role_${role}`)}
-                        </Button>
-                      ))}
-                    </ButtonGroup>
-                  </Box>
-                ))}
-              </>
-            )}
-          </DialogContent>
-          <DialogActions>
-            <Button
-              variant="solid"
-              color="neutral"
-              onClick={onSubmitInvites}
-              loading={inviteLoading}
-              disabled={inviteList.length === 0}
-              sx={{ fontWeight: 600 }}
-            >
-              {t("invite")}
-            </Button>
-          </DialogActions>
-        </ModalDialog>
-      </Modal>
-
-      {/* ── Rename workspace modal ── */}
-      <Modal open={!!renamingWs} onClose={() => { setRenamingWs(null); setRenameWsValue(""); }}>
-        <ModalDialog
-          variant="outlined"
-          sx={{
-            bgcolor: "var(--bg-secondary)",
-            borderColor: "var(--border-color)",
-            maxWidth: 420,
-          }}
-        >
-          <ModalClose />
-          <DialogTitle sx={{ color: "var(--text-primary)", fontWeight: 600 }}>
-            {t("renameWorkspace")}
-          </DialogTitle>
-          <DialogContent>
-            <Input
-              placeholder={t("workspaceName")}
-              value={renameWsValue}
-              onChange={(e) => setRenameWsValue(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") onConfirmRenameWs(); }}
-              size="sm"
-              autoFocus
-              sx={{ mt: 1 }}
-            />
-          </DialogContent>
-          <DialogActions>
-            <Button
-              variant="solid"
-              color="primary"
-              onClick={onConfirmRenameWs}
-              disabled={!renameWsValue.trim()}
-              sx={{ fontWeight: 600 }}
-            >
-              {t("rename")}
-            </Button>
-            <Button
-              variant="outlined"
-              color="neutral"
-              onClick={() => { setRenamingWs(null); setRenameWsValue(""); }}
-            >
-              {t("cancel")}
-            </Button>
-          </DialogActions>
-        </ModalDialog>
-      </Modal>
-
-      {/* ── Delete workspace confirmation modal ── */}
-      <Modal open={!!deleteWsConfirm} onClose={() => setDeleteWsConfirm(null)}>
-        <ModalDialog
-          variant="outlined"
-          sx={{
-            bgcolor: "var(--bg-secondary)",
-            borderColor: "var(--border-color)",
-            maxWidth: 420,
-          }}
-        >
-          <ModalClose />
-          <DialogTitle sx={{ color: "var(--text-primary)", fontWeight: 600 }}>
-            {t("deleteWorkspace")}
-          </DialogTitle>
-          <DialogContent sx={{ color: "var(--text-secondary)" }}>
-            {t("deleteWsConfirmation")}{" "}
-            <strong style={{ color: "var(--text-primary)" }}>
-              {workspaces.find((w) => w._id === deleteWsConfirm)?.name}
-            </strong>
-            ? <span style={{ color: "#e57373" }}>{t("deleteWsWarning")}</span>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              variant="solid"
-              color="danger"
-              onClick={onConfirmDeleteWs}
-              loading={deleteWsLoading}
-              sx={{ fontWeight: 600 }}
-            >
-              {t("delete")}
-            </Button>
-            <Button
-              variant="outlined"
-              color="neutral"
-              onClick={() => setDeleteWsConfirm(null)}
             >
               {t("cancel")}
             </Button>

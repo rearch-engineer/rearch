@@ -35,7 +35,7 @@ i18n.use(initReactI18next).init({
     fr: { ...buildNamespaces(frFiles), ...buildNamespaces(frPages), App: appFr },
     nl: { ...buildNamespaces(nlFiles), ...buildNamespaces(nlPages), App: appNl },
   },
-  lng: 'en',
+  lng: localStorage.getItem('language') || 'en',
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
 });

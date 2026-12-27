@@ -2,7 +2,7 @@
   "selectAgent": "Sélectionnez un agent pour démarrer une nouvelle conversation.",
   "searchAgents": "Rechercher des agents...",
   "loadingAgents": "Chargement des agents...",
-  "noAgentsEnabled": "Aucun agent disponible. Demandez à un administrateur d'en créer et d'en activer un dans Administration → Agents.",
+  "noAgentsEnabled": "Aucun agent disponible. Créez et activez un agent dans Administration → Agents.",
   "noAgentsMatch": "Aucun agent ne correspond à votre recherche.",
   "startConversation": "Démarrer la conversation",
   "pleaseSelectAgent": "Veuillez sélectionner un agent",

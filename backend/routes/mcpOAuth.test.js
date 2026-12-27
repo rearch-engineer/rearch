@@ -1,5 +1,5 @@
 /**
- * Unit tests for the per-user MCP OAuth building blocks.
+ * Unit tests for the shared MCP OAuth building blocks.
  *
  * Lives under routes/ so the scoped `bun test middleware routes config.test.js`
  * script (what CI runs) picks it up. Pure functions only — no network, no DB.
@@ -22,25 +22,24 @@ const SECRET = "test-secret";
 describe("MCP identity token", () => {
   it("round-trips a signed identity", () => {
     const token = signMcpIdentity(
-      { userId: "64b000000000000000000001", conversationId: "64b000000000000000000002" },
+      { conversationId: "64b000000000000000000002" },
       SECRET,
     );
     const payload = verifyMcpIdentity(token, SECRET);
     expect(payload).not.toBeNull();
-    expect(payload.userId).toBe("64b000000000000000000001");
     expect(payload.conversationId).toBe("64b000000000000000000002");
     expect(typeof payload.iat).toBe("number");
   });
 
   it("rejects a token signed with a different secret", () => {
-    const token = signMcpIdentity({ userId: "u", conversationId: "c" }, SECRET);
+    const token = signMcpIdentity({ conversationId: "c" }, SECRET);
     expect(verifyMcpIdentity(token, "other-secret")).toBeNull();
   });
 
   it("rejects a tampered payload", () => {
-    const token = signMcpIdentity({ userId: "u1", conversationId: "c1" }, SECRET);
+    const token = signMcpIdentity({ conversationId: "c1" }, SECRET);
     const [, sig] = token.split(".");
-    const forged = Buffer.from(JSON.stringify({ v: 1, userId: "u2", conversationId: "c1", iat: 1 }))
+    const forged = Buffer.from(JSON.stringify({ v: 1, conversationId: "c2", iat: 1 }))
       .toString("base64")
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
@@ -92,7 +91,7 @@ describe("OAuth helpers", () => {
     const href = buildAuthorizationUrl({
       authorizationEndpoint: "https://auth.example.com/authorize?audience=x",
       clientId: "client-123",
-      redirectUri: "http://localhost:4200/account/integrations/callback",
+      redirectUri: "http://localhost:4200/settings/integrations/callback",
       scopes: "read write",
       state: "st",
       codeChallenge: "chal",

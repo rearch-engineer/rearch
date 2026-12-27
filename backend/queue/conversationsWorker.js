@@ -294,20 +294,18 @@ const conversationsWorker = new Worker(
       const enabledProviderCount = Object.keys(providerConfig).length;
       if (enabledProviderCount === 0) {
         throw new Error(
-          "No LLM providers configured. An administrator must configure at least one LLM provider with an API key in the Administration panel.",
+          "No LLM providers configured. Configure an LLM provider with an API key in Administration.",
         );
       }
       console.log(
         `✅ ${enabledProviderCount} LLM provider(s) configured: ${Object.keys(providerConfig).join(", ")}`,
       );
 
-      // Build GitHub Copilot auth credentials for the conversation creator.
+      // Load the shared GitHub Copilot credentials if enabled.
       // These go into OpenCode's auth.json (separate from provider config).
-      const authConfig = await buildCopilotAuthConfig(conversation.createdBy);
+      const authConfig = await buildCopilotAuthConfig();
       if (Object.keys(authConfig).length > 0) {
-        console.log(
-          `✅ GitHub Copilot auth injected for user ${conversation.createdBy}`,
-        );
+        console.log("✅ GitHub Copilot auth injected");
       }
 
       await jobLog(
@@ -354,7 +352,6 @@ const conversationsWorker = new Worker(
       } = await createConversationContainer({
         containerImage,
         conversationId,
-        userId: conversation.createdBy ? String(conversation.createdBy) : "",
         repoUrl,
         repoBranch,
         providerConfig,

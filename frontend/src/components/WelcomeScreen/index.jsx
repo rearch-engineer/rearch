@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import CircularProgress from "@mui/joy/CircularProgress";
 import * as MuiIcons from "@mui/icons-material";
 import { api } from "../../api/client";
-import { useAuth } from "../../contexts/AuthContext";
 import "./WelcomeScreen.css";
 
 function getIconComponent(iconName) {
@@ -18,16 +17,8 @@ export default function WelcomeScreen({
   children,
 }) {
   const { t } = useTranslation("WelcomeScreen");
-  const { user } = useAuth();
   const [prompts, setPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  const displayName =
-    user?.profile?.display_name ||
-    user?.username ||
-    user?.email?.split("@")[0] ||
-    "";
-  const firstName = displayName.split(" ")[0];
 
   useEffect(() => {
     if (!agentId) {
@@ -67,9 +58,7 @@ export default function WelcomeScreen({
       {/* Heading + input anchored at vertical center of viewport */}
       <div className="welcome-center-anchor">
         <h1 className="welcome-heading">
-          {firstName
-            ? t("headingWithName", { name: agentName || t("thisAgent"), firstName })
-            : t("headingWithoutName", { name: agentName || t("thisAgent") })}
+          {t("headingWithoutName", { name: agentName || t("thisAgent") })}
         </h1>
         <div className="welcome-input-wrapper">{children}</div>
       </div>

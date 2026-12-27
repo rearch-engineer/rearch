@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 /*
  * Full BitBucket onboarding E2E flow:
  *
- *   1. Login with LOCAL credentials
+ *   1. Open ReArch
  *   2. Create a new BitBucket resource
  *   3. Import a repository
  *   4. Enable the ReArch integration
@@ -30,8 +30,6 @@ function requireEnv(name) {
 // ── Test ─────────────────────────────────────────────────────────────────────
 
 test.describe("BitBucket onboarding flow", () => {
-  let userEmail;
-  let userPassword;
   let bbName;
   let bbWorkspace;
   let bbEmail;
@@ -40,8 +38,6 @@ test.describe("BitBucket onboarding flow", () => {
   let bbRepoName;
 
   test.beforeAll(() => {
-    userEmail = requireEnv("PLAYWRIGHT_USER_EMAIL");
-    userPassword = requireEnv("PLAYWRIGHT_USER_PASSWORD");
     bbName = requireEnv("PLAYWRIGHT_BB_NAME");
     bbWorkspace = requireEnv("PLAYWRIGHT_BB_WORKSPACE");
     bbEmail = requireEnv("PLAYWRIGHT_BB_EMAIL");
@@ -50,28 +46,11 @@ test.describe("BitBucket onboarding flow", () => {
     bbRepoName = requireEnv("PLAYWRIGHT_BB_REPO_NAME");
   });
 
-  test("login, create resource, import repo, enable rearch, start conversation", async ({
+  test("create resource, import repo, enable rearch, start conversation", async ({
     page,
   }) => {
-    // ── Step 1: Login ──────────────────────────────────────────────────────
-
-    await test.step("Login with LOCAL credentials", async () => {
-      await page.goto("/login");
-
-      // Wait for the login form to be visible (LOCAL auth mode)
-      const form = page.locator('[data-testid="login-form"]');
-      await expect(form).toBeVisible();
-
-      // Fill credentials
-      await page.locator('[data-testid="login-email"] input').fill(userEmail);
-      await page
-        .locator('[data-testid="login-password"] input')
-        .fill(userPassword);
-
-      // Submit
-      await page.locator('[data-testid="login-submit"]').click();
-
-      // Wait for redirect away from /login — should land on /conversations/new
+    await test.step("Open ReArch", async () => {
+      await page.goto("/");
       await page.waitForURL("**/conversations/new", { timeout: 30_000 });
     });
 

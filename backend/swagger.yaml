@@ -14,10 +14,6 @@ servers:
 tags:
   - name: Health
     description: Server health check endpoints
-  - name: Authentication
-    description: Login, registration, OAuth endpoints, and self-service profile/avatar management
-  - name: Users
-    description: User management endpoints (admin only)
   - name: Conversations
     description: Conversation management endpoints
   - name: Messages
@@ -29,66 +25,30 @@ tags:
   - name: Files
     description: File upload and download endpoints (GridFS-backed)
   - name: Connections
-    description: Connection management including Bitbucket and GitHub repositories. Read endpoints available to all authenticated users; write/delete operations require admin role (/api/admin/connections).
+    description: Connection management including Bitbucket and GitHub repositories.
   - name: Resources
-    description: resource management (import, actions, files) within connections. Read endpoints available to all authenticated users; write/delete operations require admin role (/api/admin/connections).
+    description: resource management (import, actions, files) within connections.
   - name: Skills
-    description: Skill management (admin only)
+    description: Skill management
   - name: Settings
     description: Application settings management
   - name: Jobs
-    description: BullMQ job queue monitoring (admin only)
+    description: BullMQ job queue monitoring
   - name: Usage
-    description: Usage analytics and reporting (admin only)
+    description: Usage analytics and reporting
   - name: LLM Providers
-    description: LLM provider configuration management (admin only)
+    description: LLM provider configuration management
   - name: MCP Servers
-    description: MCP server configuration and proxy management (admin only)
+    description: MCP server configuration and proxy management
   - name: Docker Rebuild
-    description: Docker image rebuild scheduling (admin only)
+    description: Docker image rebuild scheduling
   - name: Suggested Prompts
     description: Suggested prompts and categories for conversations
   - name: Admin
     description: Admin UI endpoints (BullBoard queue dashboard)
 
 components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-
   schemas:
-    ParticipantUser:
-      type: object
-      description: Populated user data returned as part of conversation participants
-      properties:
-        _id:
-          type: string
-          example: 507f1f77bcf86cd799439015
-          description: MongoDB ObjectId
-        profile:
-          type: object
-          properties:
-            display_name:
-              type: string
-              example: Jane Smith
-            avatar_fileId:
-              type: string
-              description: GridFS file ID for the user's uploaded avatar image (256×256 WebP). Use /api/files/public/{fileId} to serve it.
-              example: 507f1f77bcf86cd799439099
-              nullable: true
-        account:
-          type: object
-          properties:
-            username:
-              type: string
-              example: jsmith
-            email:
-              type: string
-              format: email
-              example: jane@example.com
-
     Conversation:
       type: object
       properties:
@@ -100,22 +60,6 @@ components:
           type: string
           example: New Conversation
           default: New Conversation
-        createdBy:
-          type: string
-          example: 507f1f77bcf86cd799439015
-          description: MongoDB ObjectId reference to the User who created the conversation
-        participants:
-          type: array
-          description: >
-            Users who have participated in this conversation (sent at least one message).
-            The creator is automatically included. When fetched via GET /api/conversations/{id},
-            this array is populated with ParticipantUser objects.
-          items:
-            oneOf:
-              - type: string
-                description: ObjectId reference (in list endpoints)
-              - $ref: "#/components/schemas/ParticipantUser"
-                description: Populated user object (in single-conversation fetch)
         repository:
           type: string
           example: 507f1f77bcf86cd799439013
@@ -200,25 +144,6 @@ components:
           type: string
           example: 507f1f77bcf86cd799439011
           description: Reference to parent conversation
-        userId:
-          type: string
-          example: 507f1f77bcf86cd799439015
-          description: Reference to the user who sent the message (user role messages only)
-          nullable: true
-        user:
-          type: object
-          nullable: true
-          description: Populated user data (only present in API responses for messages with userId)
-          properties:
-            _id:
-              type: string
-              example: 507f1f77bcf86cd799439015
-            profile:
-              type: object
-              properties:
-                display_name:
-                  type: string
-                  example: John Doe
         role:
           type: string
           enum: [user, assistant, tool]
@@ -520,7 +445,7 @@ components:
         key:
           type: string
           description: Unique setting key
-          example: signup
+          example: integrations
         value:
           type: object
           description: Setting value (structure depends on the key)
@@ -530,26 +455,6 @@ components:
         updatedAt:
           type: string
           format: date-time
-
-    SignupSettingValue:
-      type: object
-      description: Value stored for the "signup" setting key. Controls user registration restrictions in LOCAL auth mode.
-      properties:
-        restrictSignups:
-          type: boolean
-          description: When true, new user registrations are completely disabled
-          default: false
-          example: false
-        allowedDomains:
-          type: array
-          description: >
-            List of allowed email domains (e.g. ["example.com", "company.org"]).
-            When non-empty, only emails matching one of these domains can register.
-            An empty array means all domains are accepted.
-          items:
-            type: string
-          default: []
-          example: ["example.com", "company.org"]
 
     LlmProviderModel:
       type: object
@@ -712,9 +617,6 @@ components:
           type: string
           example: An error occurred
 
-security:
-  - BearerAuth: []
-
 paths:
   # ===========================================================================
   # Health
@@ -741,611 +643,6 @@ paths:
                   message:
                     type: string
                     example: Server is running
-
-  # ===========================================================================
-  # Authentication
-  # ===========================================================================
-
-  /api/auth/mode:
-    get:
-      tags:
-        - Authentication
-      summary: Get authentication mode
-      description: Returns the configured authentication mode (LOCAL or OAUTH)
-      security: []
-      responses:
-        "200":
-          description: Authentication mode
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  mode:
-                    type: string
-                    enum: [LOCAL, OAUTH, KEYCLOAK_FIREWALL]
-
-  /api/auth/register:
-    post:
-      tags:
-        - Authentication
-      summary: Register a new user (LOCAL mode only)
-      description: Creates a new user with pending_verification status. Admin must activate.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, username, password]
-              properties:
-                email:
-                  type: string
-                  format: email
-                username:
-                  type: string
-                  minLength: 3
-                  maxLength: 30
-                password:
-                  type: string
-                  minLength: 8
-                display_name:
-                  type: string
-      responses:
-        "201":
-          description: Registration successful
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                  user:
-                    type: object
-        "400":
-          description: Validation error or wrong auth mode
-        "403":
-          description: Registration is disabled by admin or email domain is not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: Email or username already exists
-
-  /api/auth/login:
-    post:
-      tags:
-        - Authentication
-      summary: Login with email and password (LOCAL mode only)
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email:
-                  type: string
-                  format: email
-                password:
-                  type: string
-      responses:
-        "200":
-          description: Login successful, returns JWT token and user profile
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token:
-                    type: string
-                  user:
-                    type: object
-        "400":
-          description: Wrong auth mode or missing fields
-        "401":
-          description: Invalid credentials
-        "403":
-          description: Account not active
-
-  /api/auth/change-password:
-    post:
-      tags:
-        - Authentication
-      summary: Change own password (LOCAL mode only)
-      description: Allows an authenticated user to change their own password. Only available when AUTH_MODE is LOCAL.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [currentPassword, newPassword]
-              properties:
-                currentPassword:
-                  type: string
-                  description: The user's current password
-                newPassword:
-                  type: string
-                  minLength: 8
-                  description: The new password (minimum 8 characters)
-      responses:
-        "200":
-          description: Password changed successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: Password changed successfully.
-        "400":
-          description: Wrong auth mode, missing fields, or password too short
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: Current password is incorrect
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "404":
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-
-  /api/auth/me:
-    get:
-      tags:
-        - Authentication
-      summary: Get current user profile
-      description: |
-        Returns the authenticated user's full profile (without password hash).
-        The response includes `profile.avatar_fileId` (GridFS file ID for the uploaded
-        avatar, if any) which can be served via `GET /api/files/public/{fileId}`.
-      responses:
-        "200":
-          description: User profile
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Full user document without password_hash (toSafeJSON)
-        "401":
-          description: Not authenticated
-        "404":
-          description: User not found
-
-  /api/auth/profile:
-    patch:
-      tags:
-        - Authentication
-      summary: Update own profile preferences
-      description: Allows an authenticated user to update their own profile preferences (e.g. voice recognition language, theme).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                voice_language:
-                  type: string
-                  description: >
-                    BCP-47 language tag for voice recognition (e.g. en-US, es, pt-BR).
-                    Send an empty string to revert to browser default.
-                  example: en-US
-                theme:
-                  type: string
-                  enum: [light, dark, system]
-                  description: UI theme preference
-                  example: dark
-                language:
-                  type: string
-                  enum: [en, es, fr, nl]
-                  description: UI language preference
-                  example: en
-      responses:
-        "200":
-          description: Updated user profile (without password hash)
-          content:
-            application/json:
-              schema:
-                type: object
-        "400":
-          description: Validation error (invalid voice_language format)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: Not authenticated
-        "404":
-          description: User not found
-
-  /api/auth/avatar:
-    post:
-      tags:
-        - Authentication
-      summary: Upload or replace own avatar image
-      description: |
-        Uploads an image file as the authenticated user's avatar.
-        The image is resized to 256×256 (cover fit) and stored as WebP in GridFS
-        with `metadata.public = true`, making it accessible via `/api/files/public/{fileId}`.
-        If the user already has an avatar, the old GridFS file is deleted first.
-        The new `avatar_fileId` is saved on `user.profile.avatar_fileId`.
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required:
-                - avatar
-              properties:
-                avatar:
-                  type: string
-                  format: binary
-                  description: Image file (max 2 MB, image/* content types only). Will be resized to 256×256 WebP.
-      responses:
-        "200":
-          description: Avatar uploaded. Returns the updated user profile (without password hash).
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Full user document (toSafeJSON)
-        "400":
-          description: No image file provided or invalid file type
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: Not authenticated
-        "404":
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          description: Upload or resize failed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-
-    delete:
-      tags:
-        - Authentication
-      summary: Remove own avatar image
-      description: |
-        Deletes the authenticated user's avatar from GridFS and clears `profile.avatar_fileId`.
-        If the user has no avatar, this is a no-op (still returns 200).
-      responses:
-        "200":
-          description: Avatar removed. Returns the updated user profile (without password hash).
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Full user document (toSafeJSON)
-        "401":
-          description: Not authenticated
-        "404":
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          description: Deletion failed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-
-  /api/auth/oauth/authorize:
-    get:
-      tags:
-        - Authentication
-      summary: Get OIDC authorization URL (OAUTH mode only)
-      security: []
-      responses:
-        "200":
-          description: Authorization URL and state token
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  url:
-                    type: string
-                    format: uri
-                  stateToken:
-                    type: string
-        "400":
-          description: Wrong auth mode
-
-  /api/auth/oauth/callback:
-    post:
-      tags:
-        - Authentication
-      summary: Exchange OIDC authorization code for JWT (OAUTH mode only)
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code, state, stateToken]
-              properties:
-                code:
-                  type: string
-                state:
-                  type: string
-                stateToken:
-                  type: string
-      responses:
-        "200":
-          description: Login successful, returns JWT token and user profile
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token:
-                    type: string
-                  user:
-                    type: object
-        "400":
-          description: Missing fields, invalid state token, or wrong auth mode
-        "403":
-          description: Account pending verification
-
-  /api/auth/keycloak/config:
-    get:
-      tags:
-        - Authentication
-      summary: Get Keycloak configuration (KEYCLOAK_FIREWALL mode only)
-      description: Returns the Keycloak configuration needed by the frontend to initialize the keycloak-js adapter.
-      security: []
-      responses:
-        "200":
-          description: Keycloak configuration
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  url:
-                    type: string
-                    format: uri
-                    description: Keycloak base URL
-                    example: https://auth.example.com
-                  realm:
-                    type: string
-                    description: Keycloak realm name
-                    example: rearch
-                  clientId:
-                    type: string
-                    description: Keycloak client ID
-                    example: rearch-app
-        "400":
-          description: Wrong auth mode
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          description: KEYCLOAK_REALM_URL not configured or invalid format
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-
-  /api/auth/keycloak/token-exchange:
-    post:
-      tags:
-        - Authentication
-      summary: Exchange Keycloak token for app JWT (KEYCLOAK_FIREWALL mode only)
-      description: Accepts a Keycloak access token, validates it, syncs the user to MongoDB, and returns an app-issued JWT.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [keycloakToken]
-              properties:
-                keycloakToken:
-                  type: string
-                  description: Keycloak access token
-      responses:
-        "200":
-          description: Token exchange successful, returns app JWT and user profile
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token:
-                    type: string
-                  user:
-                    type: object
-        "400":
-          description: Wrong auth mode or missing keycloakToken
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: Invalid or expired Keycloak token
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: Account not active
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-                  status:
-                    type: string
-
-  # ===========================================================================
-  # Users (Admin only)
-  # ===========================================================================
-
-  /api/admin/users:
-    get:
-      tags:
-        - Users
-      summary: List all users (admin only)
-      parameters:
-        - in: query
-          name: search
-          schema:
-            type: string
-          description: Search by email, username, or display name
-        - in: query
-          name: status
-          schema:
-            type: string
-            enum: [active, suspended, pending_verification]
-        - in: query
-          name: page
-          schema:
-            type: integer
-            default: 1
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            default: 20
-      responses:
-        "200":
-          description: Paginated list of users
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  users:
-                    type: array
-                    items:
-                      type: object
-                  pagination:
-                    type: object
-                    properties:
-                      page:
-                        type: integer
-                      limit:
-                        type: integer
-                      total:
-                        type: integer
-                      pages:
-                        type: integer
-        "403":
-          description: Admin role required
-
-  /api/admin/users/{id}:
-    get:
-      tags:
-        - Users
-      summary: Get user details (admin only)
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: User details (without password hash)
-        "404":
-          description: User not found
-    put:
-      tags:
-        - Users
-      summary: Update user (admin only)
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                status:
-                  type: string
-                  enum: [active, suspended, pending_verification]
-                roles:
-                  type: array
-                  items:
-                    type: string
-                display_name:
-                  type: string
-                tags:
-                  type: array
-                  items:
-                    type: string
-                password:
-                  type: string
-                  minLength: 8
-      responses:
-        "200":
-          description: Updated user
-        "400":
-          description: Cannot modify own admin role/status or password too short
-        "404":
-          description: User not found
-    delete:
-      tags:
-        - Users
-      summary: Delete user (admin only)
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: User deleted
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: User deleted successfully.
-        "400":
-          description: Cannot delete own account
-        "404":
-          description: User not found
 
   # ===========================================================================
   # Conversations
@@ -1388,7 +685,6 @@ paths:
       description: |
         Creates a new conversation linked to a repository (Bitbucket or GitHub) and resource.
         Triggers a BullMQ job for container setup.
-        The authenticated user is automatically added to the `participants` array as the creator.
       requestBody:
         required: true
         content:
@@ -1465,9 +761,6 @@ paths:
       summary: Get conversation details
       description: |
         Retrieves a specific conversation's details (without messages).
-        The `participants` array is **populated** — each element is a `ParticipantUser` object
-        (not a plain ObjectId), containing `profile.display_name`, `profile.avatar_fileId`,
-        `account.username`, and `account.email`.
 
         Use `GET /api/conversations/{id}/messages` to fetch messages separately.
       parameters:
@@ -1480,19 +773,12 @@ paths:
             example: 507f1f77bcf86cd799439011
       responses:
         "200":
-          description: Conversation details with populated participants
+          description: Conversation details
           content:
             application/json:
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Conversation"
-                  - type: object
-                    properties:
-                      participants:
-                        type: array
-                        description: Populated participant user objects
-                        items:
-                          $ref: "#/components/schemas/ParticipantUser"
         "404":
           description: Conversation not found
           content:
@@ -1646,9 +932,6 @@ paths:
       description: |
         Sends a user message and streams back the AI response using Server-Sent Events (SSE).
         The container must be in 'running' state with a healthy OpenCode server.
-
-        The authenticated user is automatically added to the conversation's `participants` array
-        (using `$addToSet`, so no duplicates).
 
         **Response Format (SSE):**
         - `data: {"type": "text", "content": "chunk"}` - Text chunk from AI
@@ -2643,7 +1926,7 @@ paths:
                 $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # Resources (read-only, authenticated)
+  # Resources (read-only)
   # ===========================================================================
 
   /api/connections/{id}/resources:
@@ -2883,8 +2166,8 @@ paths:
     post:
       tags:
         - Connections
-      summary: Create connection (admin only)
-      description: Creates a new connection for Bitbucket providers. Executes a create hook if available. Requires admin role.
+      summary: Create connection
+      description: Creates a new connection for Bitbucket providers. Executes a create hook if available.
       requestBody:
         required: true
         content:
@@ -2924,15 +2207,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
 
   /api/admin/connections/upload:
     post:
       tags:
         - Connections
-      summary: Upload file and create file connection (admin only)
-      description: Uploads a file to GridFS and creates a file connection. Requires admin role.
+      summary: Upload file and create file connection
+      description: Uploads a file to GridFS and creates a file connection.
       requestBody:
         required: true
         content:
@@ -2966,15 +2247,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
 
   /api/admin/connections/{id}:
     put:
       tags:
         - Connections
-      summary: Update connection (admin only)
-      description: Updates a connection's name and data. Requires admin role.
+      summary: Update connection
+      description: Updates a connection's name and data.
       parameters:
         - name: id
           in: path
@@ -3011,8 +2290,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Connection not found
           content:
@@ -3023,8 +2300,8 @@ paths:
     delete:
       tags:
         - Connections
-      summary: Delete connection (admin only)
-      description: Deletes a connection. Requires admin role.
+      summary: Delete connection
+      description: Deletes a connection.
       parameters:
         - name: id
           in: path
@@ -3050,8 +2327,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Connection not found
           content:
@@ -3069,8 +2344,8 @@ paths:
     delete:
       tags:
         - Connections
-      summary: Delete file from GridFS (admin only)
-      description: Deletes a file from GridFS storage. Requires admin role.
+      summary: Delete file from GridFS
+      description: Deletes a file from GridFS storage.
       parameters:
         - name: fileId
           in: path
@@ -3090,8 +2365,6 @@ paths:
                   success:
                     type: boolean
                     example: true
-        "403":
-          description: Admin role required
         "500":
           description: Server error
           content:
@@ -3103,8 +2376,8 @@ paths:
     post:
       tags:
         - Resources
-      summary: Update resource (admin only)
-      description: Updates resource fields (name, description, data, rearch). Requires admin role.
+      summary: Update resource
+      description: Updates resource fields (name, description, data, rearch).
       parameters:
         - name: id
           in: path
@@ -3153,8 +2426,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Resource"
-        "403":
-          description: Admin role required
         "404":
           description: Connection or resource not found
           content:
@@ -3165,8 +2436,8 @@ paths:
     delete:
       tags:
         - Resources
-      summary: Delete resource (admin only)
-      description: Deletes a resource, its associated GridFS files, and ResourceFiles records. Requires admin role.
+      summary: Delete resource
+      description: Deletes a resource, its associated GridFS files, and ResourceFiles records.
       parameters:
         - name: id
           in: path
@@ -3191,8 +2462,6 @@ paths:
                   success:
                     type: boolean
                     example: true
-        "403":
-          description: Admin role required
         "404":
           description: Connection or resource not found
           content:
@@ -3204,8 +2473,8 @@ paths:
     post:
       tags:
         - Resources
-      summary: Search for importable items (admin only)
-      description: Executes a provider-specific search hook to find items available for import. Requires admin role.
+      summary: Search for importable items
+      description: Executes a provider-specific search hook to find items available for import.
       parameters:
         - name: id
           in: path
@@ -3235,8 +2504,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Parent connection not found
           content:
@@ -3248,8 +2515,8 @@ paths:
     post:
       tags:
         - Resources
-      summary: Import a resource (admin only)
-      description: Creates a new resource and executes an import hook. Requires admin role.
+      summary: Import a resource
+      description: Creates a new resource and executes an import hook.
       parameters:
         - name: id
           in: path
@@ -3289,8 +2556,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Parent connection not found
           content:
@@ -3302,8 +2567,8 @@ paths:
     post:
       tags:
         - Resources
-      summary: Execute an action on a resource (admin only)
-      description: Queues an action job in BullMQ for async processing. Requires admin role.
+      summary: Execute an action on a resource
+      description: Queues an action job in BullMQ for async processing.
       parameters:
         - name: id
           in: path
@@ -3349,8 +2614,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Connection or resource not found
           content:
@@ -3359,14 +2622,14 @@ paths:
                 $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # Skills (Admin only)
+  # Skills
   # ===========================================================================
 
   /api/admin/skills:
     get:
       tags:
         - Skills
-      summary: List all skills (admin only)
+      summary: List all skills
       responses:
         "200":
           description: List of skills
@@ -3376,13 +2639,11 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Skill"
-        "403":
-          description: Admin role required
 
     post:
       tags:
         - Skills
-      summary: Create a skill (admin only)
+      summary: Create a skill
       requestBody:
         required: true
         content:
@@ -3406,14 +2667,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Skill"
-        "403":
-          description: Admin role required
 
   /api/admin/skills/{id}:
     get:
       tags:
         - Skills
-      summary: Get a skill by ID (admin only)
+      summary: Get a skill by ID
       parameters:
         - name: id
           in: path
@@ -3427,15 +2686,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Skill"
-        "403":
-          description: Admin role required
         "404":
           description: Skill not found
 
     put:
       tags:
         - Skills
-      summary: Update a skill (admin only)
+      summary: Update a skill
       parameters:
         - name: id
           in: path
@@ -3462,13 +2719,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Skill"
-        "403":
-          description: Admin role required
 
     delete:
       tags:
         - Skills
-      summary: Delete a skill (admin only)
+      summary: Delete a skill
       parameters:
         - name: id
           in: path
@@ -3478,8 +2733,6 @@ paths:
       responses:
         "204":
           description: Skill deleted
-        "403":
-          description: Admin role required
 
   # ===========================================================================
   # Settings
@@ -3489,8 +2742,8 @@ paths:
     get:
       tags:
         - Settings
-      summary: Get all settings (admin only)
-      description: Retrieves all application settings. Admin only.
+      summary: Get all settings
+      description: Retrieves all application settings.
       responses:
         "200":
           description: List of settings
@@ -3501,83 +2754,15 @@ paths:
                 items:
                   $ref: "#/components/schemas/Setting"
 
-  /api/admin/settings/signup:
-    put:
-      tags:
-        - Settings
-      summary: Update signup restriction settings (admin only)
-      description: >
-        Sets signup restriction options for LOCAL auth mode. When restrictSignups is true,
-        registration is completely disabled. When allowedDomains is non-empty, only
-        emails matching one of the listed domains can register.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                restrictSignups:
-                  type: boolean
-                  description: When true, new user registrations are completely disabled
-                allowedDomains:
-                  type: array
-                  description: List of allowed email domains (empty array means all domains are allowed)
-                  items:
-                    type: string
-      responses:
-        "200":
-          description: Signup settings updated
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Setting"
-        "400":
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
-
-  /api/settings/signup/public:
-    get:
-      tags:
-        - Settings
-      summary: Get signup restriction settings (public)
-      description: >
-        Returns the current signup restriction settings without requiring authentication.
-        Used by the login page to determine whether to show the registration form.
-      security: []
-      responses:
-        "200":
-          description: Signup restriction settings
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  restrictSignups:
-                    type: boolean
-                    description: Whether signups are disabled
-                    example: false
-                  allowedDomains:
-                    type: array
-                    description: Allowed email domains (empty means all)
-                    items:
-                      type: string
-                    example: []
-
   # ===========================================================================
-  # Container Cleanup (Admin only)
+  # Container Cleanup
   # ===========================================================================
 
   /api/admin/settings/container-cleanup:
     get:
       tags:
         - Settings
-      summary: Get container cleanup settings (admin only)
+      summary: Get container cleanup settings
       description: Returns the current idle container cleanup configuration including stop and remove thresholds.
       responses:
         "200":
@@ -3604,17 +2789,11 @@ paths:
                     format: date-time
                     nullable: true
                     description: When the cleanup last ran (null if never)
-        "403":
-          description: Admin role required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
 
     put:
       tags:
         - Settings
-      summary: Update container cleanup settings (admin only)
+      summary: Update container cleanup settings
       description: |
         Updates the idle container cleanup configuration. Changes are applied immediately
         to the BullMQ repeatable job schedule.
@@ -3655,18 +2834,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
 
   /api/admin/settings/container-cleanup/trigger:
     post:
       tags:
         - Settings
-      summary: Trigger container cleanup now (admin only)
+      summary: Trigger container cleanup now
       description: |
         Immediately runs both cleanup phases:
         1. Stop idle running containers (based on `idleStopMinutes` threshold)
@@ -3700,22 +2873,16 @@ paths:
                     items:
                       type: string
                     description: IDs of conversations whose containers were removed
-        "403":
-          description: Admin role required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # LLM Providers (Admin only)
+  # LLM Providers
   # ===========================================================================
 
   /api/admin/llm-providers:
     get:
       tags:
         - LLM Providers
-      summary: List all configured LLM providers (admin only)
+      summary: List all configured LLM providers
       description: Returns all configured LLM providers sorted by providerId. API keys are masked in responses.
       responses:
         "200":
@@ -3726,13 +2893,11 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/LlmProvider"
-        "403":
-          description: Admin role required
 
     post:
       tags:
         - LLM Providers
-      summary: Create a new LLM provider (admin only)
+      summary: Create a new LLM provider
       description: Creates a new LLM provider configuration. The API key is encrypted at rest.
       requestBody:
         required: true
@@ -3786,14 +2951,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
 
   /api/admin/llm-providers/registry:
     get:
       tags:
         - LLM Providers
-      summary: Get the static registry of known LLM providers and models (admin only)
+      summary: Get the static registry of known LLM providers and models
       description: Returns the built-in registry of known providers and their available models, useful for populating UI dropdowns.
       responses:
         "200":
@@ -3804,14 +2967,12 @@ paths:
                 type: array
                 items:
                   type: object
-        "403":
-          description: Admin role required
 
   /api/admin/llm-providers/{id}:
     get:
       tags:
         - LLM Providers
-      summary: Get a single LLM provider (admin only)
+      summary: Get a single LLM provider
       parameters:
         - name: id
           in: path
@@ -3826,8 +2987,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LlmProvider"
-        "403":
-          description: Admin role required
         "404":
           description: Provider not found
           content:
@@ -3838,7 +2997,7 @@ paths:
     put:
       tags:
         - LLM Providers
-      summary: Update an LLM provider (admin only)
+      summary: Update an LLM provider
       description: Updates an existing provider. API key is only re-encrypted if a non-empty value is provided.
       parameters:
         - name: id
@@ -3884,8 +3043,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Provider not found
           content:
@@ -3896,7 +3053,7 @@ paths:
     delete:
       tags:
         - LLM Providers
-      summary: Delete an LLM provider (admin only)
+      summary: Delete an LLM provider
       parameters:
         - name: id
           in: path
@@ -3917,8 +3074,6 @@ paths:
                     example: true
                   providerId:
                     type: string
-        "403":
-          description: Admin role required
         "404":
           description: Provider not found
           content:
@@ -3927,14 +3082,14 @@ paths:
                 $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # MCP Servers (Admin only)
+  # MCP Servers
   # ===========================================================================
 
   /api/admin/mcp/servers:
     get:
       tags:
         - MCP Servers
-      summary: List all MCP servers (admin only)
+      summary: List all MCP servers
       description: Returns all configured MCP servers sorted by name.
       responses:
         "200":
@@ -3945,13 +3100,11 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/McpServer"
-        "403":
-          description: Admin role required
 
     post:
       tags:
         - MCP Servers
-      summary: Create a new MCP server (admin only)
+      summary: Create a new MCP server
       description: |
         Creates a new MCP server configuration.
         - Remote servers require a `url`.
@@ -4008,8 +3161,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "409":
           description: Server with this name already exists
           content:
@@ -4021,7 +3172,7 @@ paths:
     put:
       tags:
         - MCP Servers
-      summary: Update an MCP server (admin only)
+      summary: Update an MCP server
       parameters:
         - name: name
           in: path
@@ -4072,8 +3223,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Server not found
           content:
@@ -4084,7 +3233,7 @@ paths:
     delete:
       tags:
         - MCP Servers
-      summary: Delete an MCP server (admin only)
+      summary: Delete an MCP server
       parameters:
         - name: name
           in: path
@@ -4103,8 +3252,6 @@ paths:
                   success:
                     type: boolean
                     example: true
-        "403":
-          description: Admin role required
         "404":
           description: Server not found
           content:
@@ -4116,7 +3263,7 @@ paths:
     get:
       tags:
         - MCP Servers
-      summary: Get MCP server gallery (admin only)
+      summary: Get MCP server gallery
       description: Returns the static gallery of available MCP servers that can be installed.
       responses:
         "200":
@@ -4127,14 +3274,12 @@ paths:
                 type: array
                 items:
                   type: object
-        "403":
-          description: Admin role required
 
   /api/admin/mcp/status:
     get:
       tags:
         - MCP Servers
-      summary: Get MCP proxy health status (admin only)
+      summary: Get MCP proxy health status
       description: Proxies a health check to the MCP proxy service. Returns healthy/unhealthy status with a 5-second timeout.
       responses:
         "200":
@@ -4149,14 +3294,12 @@ paths:
                   error:
                     type: string
                     description: Present when healthy is false
-        "403":
-          description: Admin role required
 
   /api/admin/mcp/reload:
     post:
       tags:
         - MCP Servers
-      summary: Reload MCP proxy configuration (admin only)
+      summary: Reload MCP proxy configuration
       description: Sends a reload signal to the MCP proxy to pick up configuration changes. 10-second timeout.
       responses:
         "200":
@@ -4169,8 +3312,6 @@ paths:
                   success:
                     type: boolean
                     example: true
-        "403":
-          description: Admin role required
         "502":
           description: MCP proxy unreachable or reload failed
           content:
@@ -4179,14 +3320,14 @@ paths:
                 $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # Docker Rebuild (Admin only)
+  # Docker Rebuild
   # ===========================================================================
 
   /api/admin/settings/docker-rebuild:
     get:
       tags:
         - Docker Rebuild
-      summary: Get docker rebuild schedule settings (admin only)
+      summary: Get docker rebuild schedule settings
       description: Returns the current docker image rebuild schedule configuration.
       responses:
         "200":
@@ -4206,13 +3347,11 @@ paths:
                     type: string
                     format: date-time
                     nullable: true
-        "403":
-          description: Admin role required
 
     put:
       tags:
         - Docker Rebuild
-      summary: Update docker rebuild schedule settings (admin only)
+      summary: Update docker rebuild schedule settings
       description: Updates the docker rebuild schedule. Changes are applied immediately to the BullMQ repeatable job.
       requestBody:
         required: true
@@ -4241,14 +3380,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
 
   /api/admin/settings/docker-rebuild/trigger:
     post:
       tags:
         - Docker Rebuild
-      summary: Trigger immediate rebuild of all docker images (admin only)
+      summary: Trigger immediate rebuild of all docker images
       description: Immediately queues rebuild jobs for all docker images and updates the lastTriggeredAt timestamp.
       responses:
         "200":
@@ -4273,8 +3410,6 @@ paths:
                           type: string
                         name:
                           type: string
-        "403":
-          description: Admin role required
         "500":
           description: Server error
           content:
@@ -4382,7 +3517,7 @@ paths:
     post:
       tags:
         - Suggested Prompts
-      summary: Create a suggested prompt (admin only)
+      summary: Create a suggested prompt
       description: Creates a new suggested prompt. Accepts multipart form data for optional image upload.
       requestBody:
         required: true
@@ -4439,14 +3574,12 @@ paths:
                     type: string
                   details:
                     type: object
-        "403":
-          description: Admin role required
 
   /api/admin/suggested-prompts/{id}:
     put:
       tags:
         - Suggested Prompts
-      summary: Update a suggested prompt (admin only)
+      summary: Update a suggested prompt
       description: Updates a prompt. Accepts multipart form data. Send `removeImage=true` to delete existing image.
       parameters:
         - name: id
@@ -4505,8 +3638,6 @@ paths:
                     type: string
                   details:
                     type: object
-        "403":
-          description: Admin role required
         "404":
           description: Prompt not found
           content:
@@ -4517,7 +3648,7 @@ paths:
     delete:
       tags:
         - Suggested Prompts
-      summary: Delete a suggested prompt (admin only)
+      summary: Delete a suggested prompt
       description: Deletes a prompt and its associated image from GridFS if one exists.
       parameters:
         - name: id
@@ -4529,8 +3660,6 @@ paths:
       responses:
         "204":
           description: Prompt deleted
-        "403":
-          description: Admin role required
         "404":
           description: Prompt not found
           content:
@@ -4542,7 +3671,7 @@ paths:
     post:
       tags:
         - Suggested Prompts
-      summary: Create a suggested prompt category (admin only)
+      summary: Create a suggested prompt category
       requestBody:
         required: true
         content:
@@ -4583,14 +3712,12 @@ paths:
                     type: string
                   details:
                     type: object
-        "403":
-          description: Admin role required
 
   /api/admin/suggested-prompts/categories/{id}:
     put:
       tags:
         - Suggested Prompts
-      summary: Update a suggested prompt category (admin only)
+      summary: Update a suggested prompt category
       parameters:
         - name: id
           in: path
@@ -4634,8 +3761,6 @@ paths:
                     type: string
                   details:
                     type: object
-        "403":
-          description: Admin role required
         "404":
           description: Category not found
           content:
@@ -4646,7 +3771,7 @@ paths:
     delete:
       tags:
         - Suggested Prompts
-      summary: Delete a suggested prompt category (admin only)
+      summary: Delete a suggested prompt category
       description: Deletes a category. Refuses if prompts still reference it.
       parameters:
         - name: id
@@ -4664,8 +3789,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Category not found
           content:
@@ -4674,14 +3797,14 @@ paths:
                 $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # Jobs (Admin only)
+  # Jobs
   # ===========================================================================
 
   /api/admin/jobs:
     get:
       tags:
         - Jobs
-      summary: Get aggregated job counts and job list (admin only)
+      summary: Get aggregated job counts and job list
       description: Returns aggregated job counts and a combined list of jobs across all BullMQ queues (connections, conversations) and statuses.
       parameters:
         - in: query
@@ -4751,8 +3874,6 @@ paths:
                           type: integer
                         progress:
                           type: integer
-        "403":
-          description: Admin role required
         "500":
           description: Server error
           content:
@@ -4764,7 +3885,7 @@ paths:
     get:
       tags:
         - Jobs
-      summary: Get single job details with logs (admin only)
+      summary: Get single job details with logs
       description: Returns details for a single job including its current state and logs
       parameters:
         - name: queue
@@ -4833,8 +3954,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "403":
-          description: Admin role required
         "404":
           description: Job not found
           content:
@@ -4843,15 +3962,15 @@ paths:
                 $ref: "#/components/schemas/Error"
 
   # ===========================================================================
-  # Usage Analytics (Admin only)
+  # Usage Analytics
   # ===========================================================================
 
   /api/admin/usage/filters:
     get:
       tags:
         - Usage
-      summary: Get available filter options for usage dashboard (admin only)
-      description: Returns the list of active users and resources (repositories) available for filtering in the usage dashboard.
+      summary: Get available filter options for usage dashboard
+      description: Returns the list of resources (repositories) available for filtering in the usage dashboard.
       responses:
         "200":
           description: Filter options
@@ -4860,20 +3979,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  users:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        _id:
-                          type: string
-                        displayName:
-                          type: string
-                        avatarFileId:
-                          type: string
-                          nullable: true
-                          description: GridFS file ID for the user's avatar image. Use /api/files/public/{fileId} to serve it.
-                  subResources:
+                  resources:
                     type: array
                     items:
                       type: object
@@ -4884,8 +3990,6 @@ paths:
                           type: string
                         resourceName:
                           type: string
-        "403":
-          description: Admin role required
         "500":
           description: Server error
           content:
@@ -4897,10 +4001,10 @@ paths:
     get:
       tags:
         - Usage
-      summary: Get aggregated usage analytics (admin only)
+      summary: Get aggregated usage analytics
       description: |
         Returns aggregated usage data for the admin dashboard including KPIs,
-        cost over time, per-user costs, per-connection costs, conversations list,
+        cost over time, per-connection costs, conversations list,
         and pull request analytics.
       parameters:
         - in: query
@@ -4915,11 +4019,6 @@ paths:
             type: string
             format: date-time
           description: End date (ISO string, default now)
-        - in: query
-          name: userId
-          schema:
-            type: string
-          description: Filter by user ID (ObjectId)
         - in: query
           name: subResource
           schema:
@@ -4979,21 +4078,6 @@ paths:
                           type: string
                         count:
                           type: integer
-                  costPerUser:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        userId:
-                          type: string
-                        name:
-                          type: string
-                        avatarFileId:
-                          type: string
-                          nullable: true
-                          description: GridFS file ID for the user's avatar image. Use /api/files/public/{fileId} to serve it.
-                        cost:
-                          type: number
                   costPerResource:
                     type: array
                     items:
@@ -5014,13 +4098,6 @@ paths:
                           type: string
                         title:
                           type: string
-                        user:
-                          type: string
-                          description: Display name of the conversation's owner
-                        userAvatarFileId:
-                          type: string
-                          nullable: true
-                          description: GridFS file ID for the owner's avatar. Use /api/files/public/{fileId} to serve it.
                         repository:
                           type: string
                         cost:
@@ -5047,13 +4124,9 @@ paths:
                           type: string
                         conversationId:
                           type: string
-                        createdBy:
-                          type: string
                         createdAt:
                           type: string
                           format: date-time
-        "403":
-          description: Admin role required
         "500":
           description: Server error
           content:

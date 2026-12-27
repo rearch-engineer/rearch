@@ -23,9 +23,9 @@ export const DEFAULT_AUTH = {
  * Returns null for non-remote servers (auth only applies to remote ones).
  */
 export function buildAuthPayload(auth) {
-  const mode = auth?.mode === 'oauth-user' ? 'oauth-user' : 'shared';
+  const mode = auth?.mode === 'oauth' ? 'oauth' : 'shared';
   const payload = { mode, oauth: { scopes: (auth?.scopes || '').trim() } };
-  if (mode === 'oauth-user') {
+  if (mode === 'oauth') {
     const registration = auth?.registration === 'manual' ? 'manual' : 'dynamic';
     payload.oauth.registration = registration;
     if (registration === 'manual') {
@@ -37,7 +37,7 @@ export function buildAuthPayload(auth) {
 }
 
 /**
- * Authentication block for remote MCP servers (shared headers vs. per-user
+ * Authentication block for remote MCP servers (static headers vs.
  * OAuth). Used by both the "add manually" and "edit" pages.
  *
  * Props:
@@ -57,7 +57,7 @@ export default function McpAuthFields({ auth, onChange, url, oauthInfo }) {
   const registration = auth?.registration || 'dynamic';
 
   useEffect(() => {
-    if (mode !== 'oauth-user' || redirectUri) return;
+    if (mode !== 'oauth' || redirectUri) return;
     let cancelled = false;
     api.getMcpOAuthConfig()
       .then((cfg) => { if (!cancelled) setRedirectUri(cfg?.redirectUri || ''); })
@@ -104,16 +104,16 @@ export default function McpAuthFields({ auth, onChange, url, oauthInfo }) {
           sx={inputSx}
         >
           <Option value="shared">{t("mcpAuth.authShared")}</Option>
-          <Option value="oauth-user">{t("mcpAuth.authOAuthUser")}</Option>
+          <Option value="oauth">{t("mcpAuth.authOAuth")}</Option>
         </Select>
-        {mode === 'oauth-user' && (
+        {mode === 'oauth' && (
           <FormHelperText sx={{ color: 'var(--text-tertiary)' }}>
-            {t("mcpAuth.authOAuthUserHelp")}
+            {t("mcpAuth.authOAuthHelp")}
           </FormHelperText>
         )}
       </FormControl>
 
-      {mode === 'oauth-user' && (
+      {mode === 'oauth' && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <FormControl>
             <FormLabel sx={labelSx}>{t("mcpAuth.registration")}</FormLabel>

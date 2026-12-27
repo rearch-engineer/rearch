@@ -85,8 +85,8 @@ export default function McpServersGalleryPage() {
         headers: item.headers && Object.keys(item.headers).length > 0
           ? JSON.stringify(item.headers, null, 2) : '',
         // Servers that advertise OAuth 2.1 with dynamic client registration
-        // default to per-user authentication.
-        authMode: item.auth === 'oauth' || item.auth === 'oauth-manual' ? 'oauth-user' : 'shared',
+        // default to shared authentication.
+        authMode: item.auth === 'oauth' || item.auth === 'oauth-manual' ? 'oauth' : 'shared',
         // `oauth-manual`: the provider supports OAuth but not dynamic client
         // registration, so the admin must paste an app's client ID/secret.
         oauthRegistration: item.auth === 'oauth-manual' ? 'manual' : 'dynamic',

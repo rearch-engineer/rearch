@@ -14,16 +14,16 @@ function sign(payload, secret) {
 
 describe('identity token verification', () => {
   it('accepts a correctly signed token', () => {
-    const token = sign({ userId: 'u1', conversationId: 'c1' }, 's3cret');
+    const token = sign({ conversationId: 'c1' }, 's3cret');
     const payload = verifyIdentityToken(token, 's3cret');
-    expect(payload).toMatchObject({ userId: 'u1', conversationId: 'c1' });
+    expect(payload).toMatchObject({ conversationId: 'c1' });
   });
 
   it('rejects wrong secret, tampering and garbage', () => {
-    const token = sign({ userId: 'u1', conversationId: 'c1' }, 's3cret');
+    const token = sign({ conversationId: 'c1' }, 's3cret');
     expect(verifyIdentityToken(token, 'nope')).toBeNull();
     const [, sig] = token.split('.');
-    const forged = Buffer.from(JSON.stringify({ v: 1, iat: 1, userId: 'u2', conversationId: 'c1' }))
+    const forged = Buffer.from(JSON.stringify({ v: 1, iat: 1, conversationId: "c2" }))
       .toString('base64url');
     expect(verifyIdentityToken(`${forged}.${sig}`, 's3cret')).toBeNull();
     expect(verifyIdentityToken('not-a-token', 's3cret')).toBeNull();
